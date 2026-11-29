@@ -50,6 +50,7 @@ block=Block
 blue=Blue
 bold=Bold
 bottom=Bottom
+breadcrumb=Breadcrumb
 bubble=Bubble
 build=Build
 builder=Builder
@@ -284,6 +285,7 @@ noDataAppView=Select a type or instance
 none=None
 notebook=Notebook
 normal=Normal
+notifications=Notifications
 
 off=Off
 ok=Ok
