@@ -16,6 +16,23 @@ using haystack
 **
 class RdfTest : AbstractXetoTest
 {
+  Void testTemporaryLibraryCannotRebindShaclPrefix()
+  {
+    ns := createNamespace(["sys"])
+    lib := XetoCompiler.init
+    {
+      it.ns = ns
+      it.libName = "sh"
+      it.tempLib = true
+      it.input = Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"}}>
+                      Thing: Dict {}|>.toBuf.toFile(`sh.xeto`)
+    }.compileLib
+    buf := Buf()
+    exporter := RdfExporter(ns, buf.out, Etc.dict0).start
+    verifyErr(UnsupportedErr#) { exporter.lib(lib) }
+    verifyEq(buf.size, 0)
+  }
+
   Void testRdfQueryCompiler()
   {
     ns := XetoEnv.cur.resolveNamespace(["sys"])
@@ -128,7 +145,8 @@ class RdfTest : AbstractXetoTest
       verifyFalse(rdf.contains("rdfs:subClassOf temp:Hot"), rdf)
       verifyEq(propertyShape(rdf, name + ".target").contains("sh:or"), name == "SugarLink", rdf)
       reusable := RdfQueryResultShaclShapes.compile(ns, lib.spec(name)).turtleShapes
-      verifyEq(reusable.contains("sh:or"), name == "SugarLink", reusable)
+      memberClass := "sh:class <http://xeto.dev/rdf/${lib.name}-${lib.version}#Owner.results.wanted>"
+      verifyEq(reusable.contains(memberClass), name == "SugarLink", reusable)
     }
   }
 
@@ -965,6 +983,9 @@ class RdfTest : AbstractXetoTest
 
     // grid, dict list, and single dict all encode as instances
     rdf := ns.io.writeRdfToStr(Etc.makeDictsGrid(null, [a, b]))
+    verifyEq(rdf.splitLines.findAll |line| { line.startsWith("@prefix hx:") }.size, 1)
+    verify(rdf.contains("@prefix sys:"), rdf)
+    verify(rdf.contains("@prefix xetoRdf:"), rdf)
     verify(rdf.contains("hx:a"), rdf)
     verify(rdf.contains("hx:b"), rdf)
     verifyEq(rdf, ns.io.writeRdfToStr([a, b]))

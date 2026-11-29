@@ -9,6 +9,8 @@ class RdfQueryCompiler
 {
   new make(Namespace ns, Lib lib)
   {
+    RdfExporter.checkNamespacePrefixes(ns)
+    RdfExporter.checkLibraryPrefix(lib.name)
     this.ns = ns
     this.lib = lib
     addLibrary(lib)
@@ -121,7 +123,8 @@ class RdfQueryCompiler
         case RdfSugarValueKind.presence:
           alternatives := ["[ sh:property [ sh:path $path ; sh:minCount 1 ] ]"]
           evidence := RdfQuerySparqlCompiler.iriToken(RdfExporter.rdfNamespace + "hasMarker")
-          alternatives.add("[ sh:property [ sh:path $evidence ; sh:qualifiedValueShape [ sh:in ( $propertyList ) ] ; sh:qualifiedMinCount 1 ] ]")
+          empty := RdfQuerySparqlCompiler.iriToken(RdfExporter.rdfNamespace + "emptyMultiRef")
+          alternatives.add("[ sh:property [ sh:path [ sh:alternativePath ( $evidence $empty ) ] ; sh:qualifiedValueShape [ sh:in ( $propertyList ) ] ; sh:qualifiedMinCount 1 ] ]")
           structural.add("sh:or ( " + alternatives.join(" ") + " )")
         case RdfSugarValueKind.string:
           literal := RdfExporter.stringLiteral(constraint.value)
@@ -478,7 +481,9 @@ internal class RdfQuerySparqlCompiler
         stored := "EXISTS { VALUES $property { $properties } $resultVar $property $value ."
         switch (constraint.kind)
         {
-          case RdfSugarValueKind.presence: predicates.add("($stored } || EXISTS { VALUES $property { $properties } $resultVar ${iriToken(plan.markerPredicateIri)} $property . })")
+          case RdfSugarValueKind.presence:
+            empty := iriToken(RdfExporter.rdfNamespace + "emptyMultiRef")
+            predicates.add("($stored } || EXISTS { VALUES $property { $properties } $resultVar (${iriToken(plan.markerPredicateIri)}|$empty) $property . })")
           case RdfSugarValueKind.string: predicates.add("$stored FILTER($value = ${RdfExporter.stringLiteral(constraint.value)}) }")
           case RdfSugarValueKind.boolean: predicates.add("$stored FILTER($value = $constraint.value) }")
           case RdfSugarValueKind.integer: predicates.add("$stored FILTER(datatype($value) IN (<http://www.w3.org/2001/XMLSchema#integer>, <http://www.w3.org/2001/XMLSchema#double>) && $value = $constraint.value) }")
