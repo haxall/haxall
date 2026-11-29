@@ -170,7 +170,9 @@ report at the scalar's loc; a line within the source goes in the msg.
 (`resolveSpec`, `resolveInstance`, `resolveMember`, `cns`) to overlay the lib under
 compile, which is not in the namespace yet.  All value-to-spec mapping
 funnels thru `resolveSpec` (see `XetoUtil.specOf`), so overriding it
-covers dict spec tags, scalar wrappers, and Fantom bindings alike.  It
+covers dict spec tags, scalar wrappers, and Fantom bindings alike.
+Rules look up specs by qname with `ValidateState.resolveSpec`, never
+`ns.spec`, so they see the lib under compile too.  The validator
 is its own `CNamespace` because choice subtype discovery must enumerate
 the assembled own lib - `ANamespace` cannot be reused there since its
 AST tops never `isa` an assembled spec.  Three opts keep parity with

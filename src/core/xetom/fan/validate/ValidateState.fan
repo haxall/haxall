@@ -52,6 +52,10 @@ class ValidateState
   ** Namespace of validation run
   const Namespace ns
 
+  ** Resolve spec qname to its spec or null; rules must use this rather
+  ** than ns.spec so the compiler can overlay the lib under compile
+  Spec? resolveSpec(Str qname) { validator.resolveSpec(qname) }
+
   ** Namespace for type enumeration such as choice subtype discovery
   CNamespace cns() { validator.cns }
 

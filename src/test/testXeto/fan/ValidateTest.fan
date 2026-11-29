@@ -1815,6 +1815,37 @@ class ValidateTest : AbstractXetoTest
     verifyEq(c.errs.first.msg, "Code 'X100' must start with 'T'")
   }
 
+  ** Ref targets whose spec is declared by the lib under compile resolve
+  ** thru the lib; the temp lib tests in testRefs cannot cover this since
+  ** temp spec names fall thru the not found check
+  Void testCompileOwnLibRefs()
+  {
+    dir := tempDir + `ownrefs/test.ownrefs/`
+    (dir + `lib.xeto`).out.print(
+      Str<|pragma: Lib < version: "1.0.0", depends: { { lib: "sys" }, { lib: "ph" } } >
+
+           MyAhu: Ahu
+           NotEquip: Dict
+           Foo: Dict { equipRef: Ref<of:Equip> }
+
+           @ahu: MyAhu {}
+           @other: NotEquip {}
+           @good: Foo { equipRef: @ahu }
+           @bad: Foo { equipRef: @other }
+           |>).close
+
+    c := XetoCompiler.init
+    {
+      it.ns      = XetoEnv.cur.resolveNamespace(["sys", "ph"])
+      it.libName = "test.ownrefs"
+      it.input   = dir
+    }
+    try { c.compileLib; fail } catch (XetoCompilerErr e) {}
+    verifyEq(c.errs.size, 1)
+    verifyEq(c.errs.first.loc.line, 10)
+    verifyEq(c.errs.first.msg, "Slot 'equipRef': Ref target must be 'ph::Equip', target is 'test.ownrefs::NotEquip'")
+  }
+
   ** The subject of a rule on a meta value is the spec which owns the
   ** meta, with its slots and its lib; on data the subject is no spec
   Void testCompileMetaSpec()

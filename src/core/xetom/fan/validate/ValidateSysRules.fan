@@ -357,7 +357,7 @@ using haystack
       specRef := x.target["spec"] as Ref
       if (specRef == null) return s.emit(Etc.dict1("ref", x.ref))
       if (specRef.id == of.qname) return
-      if (s.ns.spec(specRef.id, false) == null && !specRef.id.startsWith("temp"))
+      if (s.resolveSpec(specRef.id) == null && !specRef.id.startsWith("temp"))
         s.emit(Etc.dict1("ref", x.ref))
     }
   }
@@ -380,7 +380,7 @@ using haystack
       if (specRef.id == of.qname) return
 
       // check target type; unresolvable temp lib spec is a mismatch
-      targetSpec := s.ns.spec(specRef.id, false)
+      targetSpec := s.resolveSpec(specRef.id)
       if (targetSpec == null && !specRef.id.startsWith("temp")) return // refTargetSpec's
       if (targetSpec == null || !XetoUtil.fitsVal(targetSpec, x.target, of))
         s.emit(Etc.dictx("ref", x.ref, "targetSpec", specRef))
