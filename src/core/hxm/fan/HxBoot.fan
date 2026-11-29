@@ -95,13 +95,7 @@ abstract class HxBoot
       "hx.ion",
       "ion",
       "ion.actions",
-      "ion.doc",
-      "ion.editor",
-      "ion.form",
       "ion.inputs",
-      "ion.misc",
-      "ion.styles",
-      "ion.tool",
       "ion.ux",
     ]
   }
