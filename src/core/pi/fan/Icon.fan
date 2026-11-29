@@ -9,6 +9,7 @@
 
 using concurrent
 using dom
+using graphics::Color
 using graphics::GraphicsEnv
 using graphics::Image
 using util
@@ -75,8 +76,9 @@ const mixin Icon
   ** SVG body elements
   @NoDoc abstract Str svgBody()
 
-  ** SVG icon as in-memory image for rendering to canvas
-  @NoDoc abstract Image image()
+  ** SVG icon as in-memory image for rendering to canvas, drawn in
+  ** the given color.  The alpha of the color is not used.
+  @NoDoc abstract Image image(Color color := Color.black)
 
   ** Is the blank icon (default value)
   @NoDoc Bool isBlank() { name == "blank" }
@@ -125,13 +127,7 @@ final const class MIcon : Icon
     return a.name == b.name
   }
 
-  once override Image image()
-  {
-    // this does not work
-    prefix := """<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>"""
-    svg := Buf(prefix.size + svgBody.size + 6).print(prefix).print(svgBody).print("</svg>")
-    return GraphicsEnv.cur.image(`/icon/$name`, svg)
-  }
+  override Image image(Color color := Color.black) { IconRegistry.cur.image(this, color) }
 
 }
 
@@ -165,6 +161,27 @@ const class IconRegistry
     if (checked) throw UnresolvedErr("Unknown icon: $name")
     return null
   }
+
+  ** Image of an icon drawn in a color.  The images are kept by color
+  ** and then by icon name, so a lookup makes no key, and a page which
+  ** draws icons in a color or two has a map or two.
+  internal Image image(Icon icon, Color color)
+  {
+    rgb := color.rgb
+    byName := images[rgb] as ConcurrentMap
+    if (byName == null) images[rgb] = byName = ConcurrentMap()
+    img := byName[icon.name] as Image
+    if (img == null)
+    {
+      hex := rgb.toHex(6)
+      prefix := """<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#$hex' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>"""
+      svg := Buf(prefix.size + icon.svgBody.size + 6).print(prefix).print(icon.svgBody).print("</svg>")
+      byName[icon.name] = img = GraphicsEnv.cur.image(`/icon/$icon.name/$hex`, svg)
+    }
+    return img
+  }
+
+  private const ConcurrentMap images := ConcurrentMap()
 
 
   // Server side load uses static initializer
