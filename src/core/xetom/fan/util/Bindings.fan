@@ -190,28 +190,35 @@ const class SpecBindings
     return b
   }
 
-  ** Return if we need to call load for given library name
-  Bool needsLoad(Str libName, Version version)
-  {
-    loaders.containsKey(libName) && !loaded.containsKey(loadKey(libName, version))
-  }
-
   ** Load bindings for given library
   SpecBindingLoader loadLib(Lib lib)
   {
-    load(lib.name, lib.version)
+    load(lib.name)
   }
 
-  ** Load bindings for given library
-  SpecBindingLoader load(Str libName, Version version)
+  ** Load bindings for given library and return the loader of its
+  ** specs.  Called on every load of a lib and for every thunk, so the
+  ** loader is made and its `loadLib` run once, then cached.  It is
+  ** cached only after `loadLib` returns, so a caller never gets a
+  ** loader whose lib bindings are still being added.  Racing callers
+  ** may each run `loadLib`, which is safe since `add` keeps the first
+  ** binding of each spec.  A loader which fails to load is not cached,
+  ** so the next call tries again.
+  SpecBindingLoader load(Str libName)
+  {
+    cached := loaded.get(libName) as SpecBindingLoader
+    if (cached != null) return cached
+    loader := makeLoader(libName)
+    return loader == null ? noLoader : loaded.getOrAdd(libName, loader)
+  }
+
+  ** Make the loader of a library and load its library level bindings,
+  ** or return null if it fails to load
+  private SpecBindingLoader? makeLoader(Str libName)
   {
     // check if we have a loader
     loaderType := loaders.get(libName) as Str
-    if (loaderType == null) return SpecBindingLoader()
-
-    // mark this lib/version so we don't load it again
-    loadKey := loadKey(libName, version)
-    loaded.set(loadKey, loadKey)
+    if (loaderType == null) return noLoader
 
     // create loader from SpecLoader qname or pod name
     SpecBindingLoader? loader
@@ -229,7 +236,7 @@ const class SpecBindings
     catch (Err e)
     {
       if (!Env.cur.isBrowser) warn("SpecBindings cannot load xeto lib '$libName': $e")
-      return SpecBindingLoader()
+      return null
     }
 
     // load at the library level
@@ -237,12 +244,6 @@ const class SpecBindings
 
     // return loader to caller to load individual specs
     return loader
-  }
-
-  ** Load key to ensure we only load bindings per lib/version once
-  private Str loadKey(Str libName, Version version)
-  {
-    "$libName $version"
   }
 
   ** Log warning
@@ -253,7 +254,8 @@ const class SpecBindings
 
   private const Str:Str podToLibs
   private const ConcurrentMap loaders := ConcurrentMap() // libName -> loader qname
-  private const ConcurrentMap loaded  := ConcurrentMap() // "$libName $version"
+  private const ConcurrentMap loaded  := ConcurrentMap() // libName -> SpecBindingLoader
+  private static const SpecBindingLoader noLoader := SpecBindingLoader()
   private const ConcurrentMap specMap := ConcurrentMap() // qname -> qname
   private const ConcurrentMap typeMap := ConcurrentMap() // qname -> Type
 }

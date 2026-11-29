@@ -73,11 +73,7 @@ internal class RemoteLoader
 
   private Void loadBindings()
   {
-    // check if this library registers a new factory loader
-    if (bindings.needsLoad(libName, libVersion))
-    {
-      this.bindingLoader = bindings.load(libName, libVersion)
-    }
+    this.bindingLoader = bindings.load(libName)
   }
 
   private SpecBinding assignBinding(RSpec x)

@@ -28,10 +28,7 @@ internal class LoadBindings : Step
 
   Void loadBindings()
   {
-    if (bindings.needsLoad(lib.name, lib.version))
-    {
-      loader = bindings.load(lib.name, lib.version)
-    }
+    loader = bindings.load(lib.name)
   }
 
   private Void assignBindings()
