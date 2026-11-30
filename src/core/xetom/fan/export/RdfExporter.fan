@@ -29,12 +29,19 @@ class RdfExporter : Exporter
     if (instancesOnly && schemaOnly)
       throw ArgErr("instancesOnly and schemaOnly are mutually exclusive")
     if (baseUri != null)
+    {
+      if (baseUri.startsWith(tagNamespace))
+        throw ArgErr("project baseUri $baseUri starts with ${tagNamespace}, which is reserved for field names")
       ns.versions.each |v| { checkProjectNamespace(v.name, v.version) }
+    }
   }
 
 //////////////////////////////////////////////////////////////////////////
 // API
 //////////////////////////////////////////////////////////////////////////
+
+  private static const Str tagNamespace := "http://xeto.dev/rdf/tag#"
+  internal static Str tagIri(Str name) { tagNamespace + Uri.encodeToken(name, Uri.sectionFrag) }
 
   internal static const Str rdfNamespace := "http://xeto.dev/rdf#"
 
@@ -486,7 +493,11 @@ class RdfExporter : Exporter
     w("  sh:property [").nl
     w("    sh:path xetoRdf:hasMarker ;").nl
     if (fieldConstraintsByTag)
-      w("    sh:qualifiedValueShape [ sh:in ( ").w(resultFieldProperties(slot.name).join(" ")).w(" ) ] ; sh:qualifiedMinCount 1 ;").nl
+    {
+      // A Choice selection marker can be stored only under its shared tag.
+      properties := resultFieldProperties(slot.name).add("<" + tagIri(slot.name) + ">")
+      w("    sh:qualifiedValueShape [ sh:in ( ").w(properties.join(" ")).w(" ) ] ; sh:qualifiedMinCount 1 ;").nl
+    }
     else
       w("    sh:hasValue ").qname(slot.qname).w(" ;").nl
     w("  ] ;").nl
@@ -1019,7 +1030,9 @@ class RdfExporter : Exporter
     {
       w("      sh:property [").nl
       w("        sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ;").nl
-      if (of.isScalar)
+      if (of.isMarker)
+        w("        sh:in ( xetoRdf:markerValue ) ;").nl
+      else if (of.isScalar)
       {
         w("        sh:datatype ").w(scalarDatatype(of)).w(" ;").nl
         if (isCustomScalar(of))
@@ -1087,7 +1100,7 @@ class RdfExporter : Exporter
 
   private Void validateListItemType(Spec slot, Spec? of)
   {
-    if (of == null) return
+    if (of == null || of.isMarker) return
 
     // The current public mapping defines scalar and direct-dictionary items.
     // Deferred forms fail closed instead of being omitted or stringified.
@@ -1097,7 +1110,12 @@ class RdfExporter : Exporter
     else if (of.isEnum) kind = "enum item type ${of.qname}"
     else if (of.isRef || of.isMultiRef) kind = "reference item type ${of.qname}"
     else if (of.isList) kind = "nested-list item type ${of.qname}"
-    else if (of.isScalar || of.isDict) return
+    else if (of.isScalar)
+    {
+      scalarDatatype(of)
+      return
+    }
+    else if (of.isDict) return
     throw UnsupportedErr("RDF list mapping not supported for ${slot.qname}: ${kind}")
   }
 
@@ -1568,31 +1586,47 @@ class RdfExporter : Exporter
   {
     // Preserve the stored value, not an inferred type or ancestor.
     storedSpec := instance["spec"]
-    if (storedSpec != null) instanceMember("sys::spec", ns.spec("sys::Obj"), storedSpec, indent)
+    if (storedSpec != null) instanceMember("sys:spec", ns.spec("sys::Obj"), storedSpec, indent)
     storedNames := Str:Bool[:]
     instance.each |val, name| { storedNames[name] = true }
 
-    choiceMarkers := Str:Bool[:]
+    choiceTags := Str:Bool[:]
     spec.slots.each |slot|
     {
       if (!slot.isChoice) return
+      choiceTags[slot.name] = true
       instanceChoiceSelections(instance, slot).each |selection|
       {
         selection.slots.each |marker|
         {
-          if (marker.isMarker) choiceMarkers[marker.name] = true
+          if (marker.isMarker) choiceTags[marker.name] = true
         }
       }
     }
 
+    // Reflection exposes the computed Choice. Traversal reads the stored tag,
+    // even when its name is the Choice slot itself.
+    choiceTags.keys.sort.each |name|
+    {
+      val := instance[name]
+      if (val == null) return
+      slot := instanceDeclaredSlot(spec, name) ?: spec.member(name, false)
+      if (slot?.isChoice == true || (val == Marker.val && (slot == null || !slot.isSlot || slot.isQuery)))
+      {
+        instanceMember("<" + tagIri(name) + ">", instanceValueSpec(val) ?: ns.sys.obj, val, indent)
+        return
+      }
+      // Reflection removes selection tags even when they hold ordinary slot values.
+      if (slot == null) slot = instanceValueSpec(val) ?: ns.sys.obj
+      storedField(name, slot, slot.isSlot ? slot.qname : "${spec.qname}.$name", val, indent)
+    }
     members := ns.reflect(instance, spec).members.dup
     members.sort |a, b| { instanceProperty(spec, a) <=> instanceProperty(spec, b) }
     members.each |member|
     {
-      if (member.name == "id" || member.name == "spec" || member.isChoice) return
-      if (choiceMarkers.containsKey(member.name)) return
+      if (member.name == "id" || member.name == "spec" || member.isChoice || choiceTags.containsKey(member.name)) return
 
-      slot := instanceMemberSpec(spec, member)
+      slot := instanceDeclaredSlot(spec, member.name) ?: member.spec
       val := storedNames.containsKey(member.name) ? member.val : null
       if (val == null) return
 
@@ -1601,42 +1635,48 @@ class RdfExporter : Exporter
       ref := val as Ref
       if (ref != null && ref.id == "x" && !storedNames.containsKey(member.name)) return
 
-      // Slots and globals both wrap their value type. Parameterized list
-      // metadata such as `of` and size constraints remains on that wrapper.
-      isMember := slot.isSlot || slot.isGlobal
-      type := isMember && slot.type.isList ? slot : (isMember ? slot.type : slot)
-      if (type.qname == "sys::Obj") type = instanceValueSpec(val) ?: type
-      properties := instanceProperties(slot, instanceProperty(spec, member))
-      if (properties.size > 1 && type.isList && val is List && !((List)val).isEmpty)
+      storedField(member.name, slot, instanceProperty(spec, member), val, indent)
+    }
+  }
+
+  private Void storedField(Str name, Spec slot, Str propertyId, Obj val, Str indent)
+  {
+    // Slots and globals both wrap their value type. Parameterized list
+    // metadata such as `of` and size constraints remains on that wrapper.
+    isMember := slot.isSlot || slot.isGlobal
+    type := isMember && slot.type.isList ? slot : (isMember ? slot.type : slot)
+    if (type.qname == "sys::Obj") type = instanceValueSpec(val) ?: type
+    properties := instanceProperties(slot, propertyId).map |p->Str| { qnameToUri(p) }
+    properties.add("<" + tagIri(name) + ">")
+    if (properties.size > 1 && type.isList && val is List && !((List)val).isEmpty)
+    {
+      items := (List)val
+      of := type.of(false)
+      validateListItemType(type, of)
+      sharedInline(properties, indent) |->Void|
       {
-        items := (List)val
-        sharedInline(properties, indent) |->Void|
-        {
-          of := type.of(false)
-          validateListItemType(type, of)
-          w("rdf:first ")
-          instanceListItem(properties.first, of, items.first, "")
-          w(" ; rdf:rest ( ")
-          items.eachRange(1..-1) |item| { instanceListItem(properties.first, of, item, ""); w(" ") }
-          w(") ")
-        }
-        return
+        w("rdf:first ")
+        instanceListItem(properties.first, of, items.first, "")
+        w(" ; rdf:rest ( ")
+        items.eachRange(1..-1) |item| { instanceListItem(properties.first, of, item, ""); w(" ") }
+        w(") ")
       }
-      if (properties.size > 1 && val is Dict && (type.isDict || type.qname == "sys::Obj") && !type.isMultiRef)
-      {
-        sharedInline(properties, indent) |->Void| { inlineMembers(val, type, "") }
-        return
-      }
-      num := val as Number
-      if (properties.size > 1 && type.qname == "sys::Number" && num?.unit != null)
-      {
-        sharedInline(properties, indent) |->Void| { quantityMembers(properties.first, num, "") }
-        return
-      }
-      properties.each |property|
-      {
-        instanceMember(property, type, val, indent)
-      }
+      return
+    }
+    if (properties.size > 1 && val is Dict && (type.isDict || type.qname == "sys::Obj") && !type.isMultiRef)
+    {
+      sharedInline(properties, indent) |->Void| { inlineMembers(val, type, "") }
+      return
+    }
+    num := val as Number
+    if (properties.size > 1 && type.qname == "sys::Number" && num?.unit != null)
+    {
+      sharedInline(properties, indent) |->Void| { quantityMembers(properties.first, num, "") }
+      return
+    }
+    properties.each |property|
+    {
+      instanceMember(property, type, val, indent)
     }
   }
 
@@ -1645,7 +1685,7 @@ class RdfExporter : Exporter
   {
     node := "_:inline" + (firstInlineIndex + pendingInline.size)
     pendingInline.add(members)
-    properties.each |p| { w(indent).qname(p).w(" ").w(node).w(" ;").nl }
+    properties.each |p| { w(indent).w(p).w(" ").w(node).w(" ;").nl }
   }
 
   internal static Str[] instanceProperties(Spec spec, Str property)
@@ -1662,7 +1702,7 @@ class RdfExporter : Exporter
   }
 
   ** Resolve a runtime tag using the same contributor and global identities as
-  ** instance export. Query paths and reusable sugar shapes use these properties.
+  ** instance export. Reusable field validation checks these properties.
   internal static Str[] instancePropertiesForTag(Spec parent, Str tag, Lib[] libraries)
   {
     slot := instanceSlot(parent, tag, libraries)
@@ -1672,18 +1712,17 @@ class RdfExporter : Exporter
 
   private Str instanceProperty(Spec parent, ReflectMember member)
   {
-    spec := instanceMemberSpec(parent, member)
+    spec := instanceDeclaredSlot(parent, member.name) ?: member.spec
     return spec.isSlot ? spec.qname : "${parent.qname}.${member.name}"
   }
 
   ** Reflection exposes a mixin slot as the target library's materialized
   ** effective slot. Recover this exporting library's declaration so instance
   ** properties retain the contributor qname and its original type contract.
-  private Spec instanceMemberSpec(Spec parent, ReflectMember member)
+  private Spec? instanceDeclaredSlot(Spec parent, Str name)
   {
-    cacheKey := "${parent.qname}.${member.name}"
-    cached := instanceMemberSpecs[cacheKey]
-    if (cached != null) return cached
+    cacheKey := "${parent.qname}.$name"
+    if (instanceMemberSpecs.containsKey(cacheKey)) return instanceMemberSpecs[cacheKey]
 
     // Include installed namespace libraries for direct instance() export, then
     // overlay curLib because a temporary library is not necessarily installed.
@@ -1691,13 +1730,13 @@ class RdfExporter : Exporter
     ns.libs.each |lib| { libs[lib.name] = lib }
     if (curLib != null) libs[curLib.name] = curLib
 
-    resolved := instanceSlot(parent, member.name, libs.vals) ?: member.spec
+    resolved := instanceSlot(parent, name, libs.vals)
     instanceMemberSpecs[cacheKey] = resolved
     return resolved
   }
 
   ** Recover active mixin declarations before falling back to effective slots.
-  internal static Spec? instanceSlot(Spec parent, Str tag, Lib[] libraries)
+  @NoDoc static Spec? instanceSlot(Spec parent, Str tag, Lib[] libraries)
   {
     matches := Str:Spec[:]
     libraries.each |lib|
@@ -1730,7 +1769,7 @@ class RdfExporter : Exporter
   {
     if (val == Marker.val)
     {
-      w(indent).w("xetoRdf:hasMarker ").qname(property).w(" ;").nl
+      w(indent).w("xetoRdf:hasMarker ").w(property).w(" ;").nl
       return
     }
 
@@ -1749,7 +1788,7 @@ class RdfExporter : Exporter
 
     if (type.qname == "sys::TimeZone")
     {
-      w(indent).qname(property).w(" ")
+      w(indent).w(property).w(" ")
       typedLiteral(val, type, property)
       w(" ;").nl
       return
@@ -1760,14 +1799,14 @@ class RdfExporter : Exporter
       if (type.qname == "sys::Unit")
       {
         unit := val as Unit ?: throw UnsupportedErr("Expected Unit for ${property}, not ${val.typeof}")
-        w(indent).qname(property).w(" ").w(qudt.unit(unit)).w(" ;").nl
+        w(indent).w(property).w(" ").w(qudt.unit(unit)).w(" ;").nl
         return
       }
       if (type.qname == "sys::UnitQuantity")
       {
         quantity := val as UnitQuantity
           ?: throw UnsupportedErr("Expected UnitQuantity for ${property}, not ${val.typeof}")
-        w(indent).qname(property).w(" ").qname("sys::UnitQuantity.${quantity.name}").w(" ;").nl
+        w(indent).w(property).w(" ").qname("sys::UnitQuantity.${quantity.name}").w(" ;").nl
         return
       }
       // haystack fidelity carries an enum value as its Str key
@@ -1782,7 +1821,7 @@ class RdfExporter : Exporter
       }
       if (type.enum.spec(key, false) == null)
         throw UnsupportedErr("Invalid ${type.qname} value: ${key}")
-      w(indent).qname(property).w(" ").literal(key).w("^^xsd:string ;").nl
+      w(indent).w(property).w(" ").literal(key).w("^^xsd:string ;").nl
       return
     }
 
@@ -1795,7 +1834,7 @@ class RdfExporter : Exporter
     if (type.isDict)
     {
       nested := val as Dict ?: throw UnsupportedErr("Expected Dict for ${property}, not ${val.typeof}")
-      w(indent).qname(property).w(" ")
+      w(indent).w(property).w(" ")
       inlineDict(nested, type, indent)
       w(" ;").nl
       return
@@ -1806,12 +1845,12 @@ class RdfExporter : Exporter
       num := val as Number
       if (type.qname == "sys::Number" && num != null && num.unit != null)
       {
-        w(indent).qname(property).w(" [").nl
+        w(indent).w(property).w(" [").nl
         quantityMembers(property, num, indent)
         w(indent).w("] ;").nl
         return
       }
-      w(indent).qname(property).w(" ")
+      w(indent).w(property).w(" ")
       typedLiteral(val, type, property)
       w(" ;").nl
       return
@@ -1852,7 +1891,7 @@ class RdfExporter : Exporter
     refs := val as List
     if (refs != null)
     {
-      if (refs.isEmpty) w(indent).w("xetoRdf:emptyMultiRef ").qname(property).w(" ;").nl
+      if (refs.isEmpty) w(indent).w("xetoRdf:emptyMultiRef ").w(property).w(" ;").nl
       refs.each |item|
       {
         ref := item as Ref ?: throw UnsupportedErr("Expected Ref item for ${property}, not ${item.typeof}")
@@ -1872,12 +1911,12 @@ class RdfExporter : Exporter
       empty = false
       instanceRefValue(property, ref, indent)
     }
-    if (empty) w(indent).w("xetoRdf:emptyMultiRef ").qname(property).w(" ;").nl
+    if (empty) w(indent).w("xetoRdf:emptyMultiRef ").w(property).w(" ;").nl
   }
 
   private Void instanceRefValue(Str property, Ref ref, Str indent)
   {
-    w(indent).qname(property).w(" ").id(ref).w(" ;").nl
+    w(indent).w(property).w(" ").id(ref).w(" ;").nl
   }
 
   private Void inlineDict(Dict nested, Spec context, Str indent)
@@ -1914,7 +1953,7 @@ class RdfExporter : Exporter
     of := listType.of(false)
     validateListItemType(listType, of)
 
-    w(indent).qname(property).w(" (")
+    w(indent).w(property).w(" (")
     if (!items.isEmpty) nl
     items.each |item|
     {
@@ -1931,8 +1970,14 @@ class RdfExporter : Exporter
     type := declaredType ?: instanceValueSpec(item)
     if (type == null)
       throw UnsupportedErr("RDF list item type not known for ${property}: ${item.typeof}")
-    validateListItemType(type, type)
+    if (declaredType == null) validateListItemType(type, type)
 
+    if (type.isMarker)
+    {
+      if (item !== Marker.val) throw UnsupportedErr("Expected Marker item for ${property}, not ${item.typeof}")
+      w("xetoRdf:markerValue")
+      return
+    }
     if (type.isScalar)
     {
       num := item as Number
@@ -1972,11 +2017,7 @@ class RdfExporter : Exporter
 
   private Spec[] instanceChoiceSelections(Dict instance, Spec slot)
   {
-    selected := choiceMembers(slot).findAll |Spec candidate->Bool|
-    {
-      markers := candidate.slots.list.findAll |Spec memberSlot->Bool| { memberSlot.isMarker }
-      return markers.all |Spec marker->Bool| { instance.has(marker.name) }
-    }
+    selected := choiceMembers(slot).findAll |candidate| { MChoice.hasChoiceMarkers(instance, candidate) }
     return XetoUtil.excludeSupertypes(selected)
   }
 
@@ -2000,7 +2041,7 @@ class RdfExporter : Exporter
 
   private Lib? curLib
   private Bool wrotePrefixes
-  private Str:Spec instanceMemberSpecs := [:]
+  private Str:Spec? instanceMemberSpecs := [:]
   private Bool instancesOnly
   private Bool schemaOnly
   private Str? baseUri
