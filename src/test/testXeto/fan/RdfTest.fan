@@ -62,7 +62,7 @@ class RdfTest : AbstractXetoTest
     {
       identity := compiler.compile(slot, "urn:source")
       verifyEq(identity.plan.traversal.step, RdfQueryStep.identity)
-      verify(identity.plan.traversal.propertyIris.isEmpty)
+      verifyNull(identity.plan.traversal.propertyIri)
       verify(identity.boundSparql.contains("BIND(?subject AS ?result)"))
       verify(identity.inputShapes.contains("sh:targetNode <urn:source>"))
       verifyFalse(identity.inputShapes.contains("hasRefField"))
@@ -71,18 +71,15 @@ class RdfTest : AbstractXetoTest
     {
       specRef := compiler.compile(slot, "urn:source")
       verifyEq(specRef.plan.traversal.step, RdfQueryStep.specReference)
-      verifyEq(specRef.plan.traversal.propertyIris.size, 1)
-      verify(specRef.plan.traversal.propertyIris.first.endsWith("#spec"))
+      verify(specRef.plan.traversal.propertyIri.endsWith("#spec"))
       verifyFalse(specRef.inputShapes.contains("#hasRefField>"))
     }
     // Native execution does not resolve unqualified inverse Query names.
     verifyErr(UnsupportedErr#) { compiler.resolve("Holder.inverse") }
     verifyErr(UnsupportedErr#) { compiler.resolve("Holder.inverseDeep") }
     verifyEq(deep.plan.traversal.repetition, RdfQueryRepetition.oneOrMore)
-    verifyEq(direct.plan.traversal.propertyIris, deep.plan.traversal.propertyIris)
-    verify(direct.plan.traversal.propertyIris.any |p| { p.endsWith("#Holder.next") })
-    verifyFalse(direct.plan.traversal.propertyIris.any |p| { p.endsWith("#Inherited.next") })
-    verify(direct.plan.traversal.propertyIris.any |p| { p.endsWith("#Loose.next") })
+    verifyEq(direct.plan.traversal.propertyIri, deep.plan.traversal.propertyIri)
+    verifyEq(direct.plan.traversal.propertyIri, "http://xeto.dev/rdf/tag#next")
     verifyEq(direct.plan.resultClassIris.size, 2)
     verify(direct.boundSparql.contains("VALUES ?subject { <urn:source> }"))
     verifyFalse(direct.sparql.contains("VALUES ?subject"))
@@ -115,12 +112,12 @@ class RdfTest : AbstractXetoTest
     verifyEq(inherited.querySlot, qualified.querySlot)
     verifyEq(inherited.resultType, lib.spec("Target"))
     verifyEq(inherited.traversal.repetition, RdfQueryRepetition.oneHop)
-    verify(inherited.traversal.propertyIris.any |p| { p.endsWith("#Inherited.next") })
+    verifyEq(inherited.traversal.propertyIri, "http://xeto.dev/rdf/tag#next")
     overridden := compiler.resolve("Override.selected")
     verifyEq(overridden.resultType, lib.spec("Narrow"))
     verifyEq(overridden.traversal.tag, "alternate")
     verifyEq(overridden.traversal.repetition, RdfQueryRepetition.oneOrMore)
-    verify(overridden.traversal.propertyIris.any |p| { p.endsWith("#Owner.alternate") })
+    verifyEq(overridden.traversal.propertyIri, "http://xeto.dev/rdf/tag#alternate")
   }
 
   Void testQueryMemberAncestryAndComputedSugarReferences()
@@ -292,7 +289,7 @@ class RdfTest : AbstractXetoTest
       verifyEq(traversal.repetition, repetition)
       verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
       verifyEq(traversal.step, RdfQueryStep.identity)
-      verify(traversal.propertyIris.isEmpty)
+      verifyNull(traversal.propertyIri)
       verify(artifacts.boundSparql.contains("BIND(?subject AS ?result)"))
       verifyFalse(artifacts.inputShapes.contains("hasRefField"))
     }
@@ -306,17 +303,17 @@ class RdfTest : AbstractXetoTest
       verifyEq(traversal.direction, RdfQueryDirection.inverse)
       verifyEq(traversal.repetition, repetition)
       verifyEq(traversal.step, RdfQueryStep.specReference)
-      verifyEq(traversal.propertyIris, [specIri])
+      verifyEq(traversal.propertyIri, specIri)
       verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
       switch (repetition)
       {
         case RdfQueryRepetition.oneHop:
-          verify(artifacts.boundSparql.contains("?subject ^(<$specIri>) ?result"))
+          verify(artifacts.boundSparql.contains("?subject ^<$specIri> ?result"))
           verifyFalse(artifacts.boundSparql.contains("?referenceProperty ?subject"))
           verifyFalse(artifacts.inputShapes.contains("sh:targetClass"))
           verifyFalse(artifacts.inputShapes.contains("hasRefField"))
         case RdfQueryRepetition.oneOrMore:
-          verify(artifacts.boundSparql.contains("?subject ^(<$specIri>)+ ?result"))
+          verify(artifacts.boundSparql.contains("?subject ^<$specIri>+ ?result"))
           verifyFalse(artifacts.boundSparql.contains("?referenceProperty ?subject"))
           verify(artifacts.inputShapes.contains("sh:targetClass"))
           verifyFalse(artifacts.inputShapes.contains("hasRefField"))
@@ -604,8 +601,8 @@ class RdfTest : AbstractXetoTest
     verify(equip.contains("temp:Equip.source \"https://example.com/a?x=1&y=2\"^^xsd:anyURI ;"), equip)
     verify(equip.contains("temp:Equip.anything \"free\"^^xsd:string ;"), equip)
     verify(equip.contains("temp:Equip.siteRef temp:site1 ;"), equip)
-    verify(equip.contains("temp:Equip.address ["), equip)
-    verify(equip.contains("temp:Equip.names ("), equip)
+    verify(equip.contains("temp:Equip.address _:inline"), equip)
+    verify(equip.contains("temp:Equip.names _:inline"), equip)
     verify(equip.contains("temp:Equip.heatingProcesses temp:HotWaterHeating ;"), equip)
     verify(equip.contains("qudt:numericValue \"50.0\"^^xsd:double ;"), equip)
     verify(equip.contains("xetoRdf:hasMarker temp:Equip.imported ;"), equip)
@@ -852,7 +849,7 @@ class RdfTest : AbstractXetoTest
     verifyFalse(equip.contains("sys:hasRefField temp:Equip.related ;"), equip)
     verifyFalse(equip.contains("sys:hasRefField temp:Equip.siteRef ;"), equip)
     verify(equip.contains("xetoRdf:hasMarker temp:Equip.equip ;"), equip)
-    verify(equip.contains("temp:Equip.address [\n    a temp:Address ;"), equip)
+    verify(equip.contains("temp:Equip.address _:inline"), equip)
     verify(equip.contains("temp:Address.city \"Richmond\"^^xsd:string ;"), equip)
     verify(equip.contains("temp:Equip.nickname \"Air handler\"^^xsd:string ;"), equip)
     verify(equip.contains("xetoRdf:hasMarker temp:Equip.imported ;"), equip)
@@ -927,7 +924,9 @@ class RdfTest : AbstractXetoTest
     equip := instanceBlock(rdf, "equip1")
     verify(equip.contains("temp:MultiEquip.heatingProcesses temp:HotWaterHeating ;"), equip)
     verify(equip.contains("temp:MultiEquip.heatingProcesses temp:SteamHeating ;"), equip)
-    verifyFalse(equip.contains("xetoRdf:hasMarker"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#hotWaterHeating>"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#steamHeating>"), equip)
+    verifyFalse(equip.contains("xetoRdf:hasMarker temp:"), equip)
   }
 
   Void testLibraryProjectionProfiles()
@@ -1389,7 +1388,14 @@ class RdfTest : AbstractXetoTest
     if (start == null) throw Err("Missing instance ${id}")
     end := rdf.index("\n.\n", start)
     if (end == null) throw Err("Unterminated instance ${id}")
-    return rdf[start..<(end + 3)]
+    // Include the shared blank nodes emitted immediately after this record.
+    stop := end + 3
+    while (rdf.index("_:inline", stop) == stop)
+    {
+      dot := rdf.index(".\n", stop) ?: throw Err("Unterminated inline node for ${id}")
+      stop = dot + 2
+    }
+    return rdf[start..<stop]
   }
 
   private Str resourceBlock(Str rdf, Str resource)
