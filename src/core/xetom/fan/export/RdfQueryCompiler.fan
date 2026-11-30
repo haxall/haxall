@@ -84,21 +84,16 @@ class RdfQueryCompiler
     if (!RdfQueryResultShaclShapes.isRecordType(target))
       throw UnsupportedErr("of must be a record type or a compound of record types: $querySlot")
 
-    properties := Str:Bool[:]
-    if (step == RdfQueryStep.specReference) properties[iri("sys::spec")] = true
+    propertyIri := step == RdfQueryStep.identity ? null :
+      (step == RdfQueryStep.specReference ? iri("sys::spec") : RdfExporter.tagIri(tag))
     classes := Str:Bool[:]
     // A record may declare a Query member as its type even when the requested
     // Query has no body. Body acceptance and result-type membership are separate.
     recordDefinitions(libraries.vals).each |spec|
     {
-      if (RdfQueryResultShaclShapes.isRecordType(spec) && step == RdfQueryStep.reference)
-      {
-        ids := RdfExporter.instancePropertiesForTag(spec, tag, libraries.vals)
-        ids.each |id| { properties[iri(id)] = true }
-      }
       if (spec.fits(target)) classes[iri(spec.qname)] = true
     }
-    traversal := RdfReferenceTraversal(tag, properties.keys.sort, repetition, direction, step)
+    traversal := RdfReferenceTraversal(tag, propertyIri, repetition, direction, step)
     sugar := target.isSugar ? resolveSugar(target) : null
     return RdfQueryPlan(query.qname, target, traversal, classes.keys.sort,
       RdfExporter.rdfNamespace + "Record", RdfExporter.rdfNamespace + "hasMarker", sugar)
@@ -114,17 +109,14 @@ class RdfQueryCompiler
     structural := [fittingClasses(sugar.anchorClassIris)]
     sugar.constraints.each |constraint|
     {
-      properties := constraint.propertyIris.map |p->Str| { RdfQuerySparqlCompiler.iriToken(p) }
-      if (properties.isEmpty) { structural.add("sh:in ()"); return }
-      propertyList := properties.join(" ")
-      path := properties.size == 1 ? properties.first : "[ sh:alternativePath ( $propertyList ) ]"
+      path := RdfQuerySparqlCompiler.iriToken(constraint.storedTagIri)
       switch (constraint.kind)
       {
         case RdfSugarValueKind.presence:
           alternatives := ["[ sh:property [ sh:path $path ; sh:minCount 1 ] ]"]
           evidence := RdfQuerySparqlCompiler.iriToken(RdfExporter.rdfNamespace + "hasMarker")
           empty := RdfQuerySparqlCompiler.iriToken(RdfExporter.rdfNamespace + "emptyMultiRef")
-          alternatives.add("[ sh:property [ sh:path [ sh:alternativePath ( $evidence $empty ) ] ; sh:qualifiedValueShape [ sh:in ( $propertyList ) ] ; sh:qualifiedMinCount 1 ] ]")
+          alternatives.add("[ sh:property [ sh:path [ sh:alternativePath ( $evidence $empty ) ] ; sh:hasValue $path ] ]")
           structural.add("sh:or ( " + alternatives.join(" ") + " )")
         case RdfSugarValueKind.string:
           literal := RdfExporter.stringLiteral(constraint.value)
@@ -156,13 +148,6 @@ class RdfQueryCompiler
     constraints := RdfSugarConstraint[,]
     sugar.constraints.each |slot, name|
     {
-      properties := Str:Bool[:]
-      recordDefinitions(libraries.vals).each |s|
-      {
-        if (!RdfQueryResultShaclShapes.isRecordType(s)) return
-        ids := RdfExporter.instancePropertiesForTag(s, name, libraries.vals)
-        ids.each |id| { properties[iri(id)] = true }
-      }
       value := slot.meta["val"]
       kind := RdfSugarValueKind.presence
       if (!slot.isMarker)
@@ -182,7 +167,7 @@ class RdfQueryCompiler
         if (number == null || number.unit != null || number.isSpecial)
           throw UnsupportedErr("${slot.qname}: sugar invariant requires a finite unitless Number")
       }
-      constraints.add(RdfSugarConstraint(properties.keys.sort, kind, value))
+      constraints.add(RdfSugarConstraint(RdfExporter.tagIri(name), kind, value))
     }
     return RdfSugarMatch(anchors.sort, constraints)
   }
@@ -377,13 +362,13 @@ const class RdfSugarMatch
 
 const class RdfSugarConstraint
 {
-  internal new make(Str[] properties, RdfSugarValueKind kind, Obj? value)
+  internal new make(Str storedTagIri, RdfSugarValueKind kind, Obj? value)
   {
-    this.propertyIris = properties.toImmutable
+    this.storedTagIri = storedTagIri
     this.kind = kind
     this.value = value
   }
-  const Str[] propertyIris
+  const Str storedTagIri
   const RdfSugarValueKind kind
   const Obj? value
 }
@@ -393,16 +378,16 @@ enum class RdfSugarValueKind { presence, string, boolean, integer, number }
 ** The tag's RDF properties and the number of steps are independent choices.
 const class RdfReferenceTraversal
 {
-  internal new make(Str tag, Str[] propertyIris, RdfQueryRepetition repetition, RdfQueryDirection direction, RdfQueryStep step)
+  internal new make(Str tag, Str? propertyIri, RdfQueryRepetition repetition, RdfQueryDirection direction, RdfQueryStep step)
   {
     this.tag = tag
-    this.propertyIris = propertyIris.toImmutable
+    this.propertyIri = propertyIri
     this.repetition = repetition
     this.direction = direction
     this.step = step
   }
   const Str tag
-  const Str[] propertyIris
+  const Str? propertyIri
   const RdfQueryRepetition repetition
   const RdfQueryDirection direction
   const RdfQueryStep step
@@ -450,7 +435,7 @@ internal class RdfQuerySparqlCompiler
       case RdfQueryStep.identity: out.add("  BIND(?subject AS $resultVar)\n")
       case RdfQueryStep.reference:
       case RdfQueryStep.specReference:
-        path := "(" + plan.traversal.propertyIris.map |p->Str| { iriToken(p) }.join("|") + ")"
+        path := iriToken(plan.traversal.propertyIri)
         path = directionPrefix + path
         path += repetitionSuffix(plan.traversal.repetition)
         out.add("  ?subject $path $resultVar .\n")
@@ -475,15 +460,14 @@ internal class RdfQuerySparqlCompiler
       predicates := ["EXISTS { $resultVar a ?resultType . VALUES ?resultType { $anchors } }"]
       sugar.constraints.each |constraint, index|
       {
-        properties := constraint.propertyIris.map |p->Str| { iriToken(p) }.join(" ")
-        property := "?sugarProperty$index"
+        property := iriToken(constraint.storedTagIri)
         value := "?sugarValue$index"
-        stored := "EXISTS { VALUES $property { $properties } $resultVar $property $value ."
+        stored := "EXISTS { $resultVar $property $value ."
         switch (constraint.kind)
         {
           case RdfSugarValueKind.presence:
             empty := iriToken(RdfExporter.rdfNamespace + "emptyMultiRef")
-            predicates.add("($stored } || EXISTS { VALUES $property { $properties } $resultVar (${iriToken(plan.markerPredicateIri)}|$empty) $property . })")
+            predicates.add("($stored } || EXISTS { $resultVar (${iriToken(plan.markerPredicateIri)}|$empty) $property . })")
           case RdfSugarValueKind.string: predicates.add("$stored FILTER($value = ${RdfExporter.stringLiteral(constraint.value)}) }")
           case RdfSugarValueKind.boolean: predicates.add("$stored FILTER($value = $constraint.value) }")
           case RdfSugarValueKind.integer: predicates.add("$stored FILTER(datatype($value) IN (<http://www.w3.org/2001/XMLSchema#integer>, <http://www.w3.org/2001/XMLSchema#double>) && $value = $constraint.value) }")
@@ -557,13 +541,11 @@ internal class RdfQueryInputShaclCompiler
 
   private Str referenceChecks(Str recordClass)
   {
-    properties := plan.traversal.propertyIris.map |p->Str| { RdfQuerySparqlCompiler.iriToken(p) }
-    paths := properties.join(" ")
-    path := properties.size == 1 ? properties.first : "[ sh:alternativePath ( $paths ) ]"
+    path := RdfQuerySparqlCompiler.iriToken(plan.traversal.propertyIri)
     checks := StrBuf()
     checks.add("sh:property [ sh:path $path ; sh:nodeKind sh:IRI ; sh:message \"Invalid reference value: expected an IRI\" ] ;\n")
     marker := RdfQuerySparqlCompiler.iriToken(plan.markerPredicateIri)
-    checks.add("sh:property [ sh:path $marker ; sh:not [ sh:in ( $paths ) ] ; sh:message \"Invalid reference value: Marker\" ]")
+    checks.add("sh:property [ sh:path $marker ; sh:not [ sh:in ( $path ) ] ; sh:message \"Invalid reference value: Marker\" ]")
     traversal := checks.toStr
     switch (plan.traversal.repetition)
     {
