@@ -180,8 +180,8 @@ class RdfExporter : Exporter
       {
         instanceSlot(type, s.name, ns.libs) ?: s
       }
-      props := slots.findAll |Spec s->Bool| { !s.isMarker }
-      markers := slots.findAll |Spec s->Bool| { s.isMarker }
+      props := slots.findAll |Spec s->Bool| { !s.type.isMarker }
+      markers := slots.findAll |Spec s->Bool| { s.type.isMarker }
       typeConstraints(type, props, markers)
       endFieldShape
     }
@@ -306,7 +306,7 @@ class RdfExporter : Exporter
     markers := Spec[,]
     x.slots.each |s|
     {
-      if (s.isMarker) markers.add(s)
+      if (s.type.isMarker) markers.add(s)
       else props.add(s)
     }
     hasShape := !x.isEnum &&
@@ -317,7 +317,7 @@ class RdfExporter : Exporter
     // classes
     w("  a sys:Class ;").nl
     w("  a rdfs:Class ;").nl
-    if (isCustomScalar(x)) w("  a rdfs:Datatype ;").nl
+    if (isCustomScalar(x) || isLiteralEnum(x)) w("  a rdfs:Datatype ;").nl
 
     // Classes with effective constraints are also SHACL node shapes.
     if (hasShape) w("  a sh:NodeShape ;").nl
@@ -343,8 +343,7 @@ class RdfExporter : Exporter
     // label and comment properties
     labelAndDoc(x)
 
-    // Enum values are RDF string literals constrained by sh:in; they are not
-    // vocabulary individuals of their own.
+    // Enum entries use the enum datatype and sh:in on the slot.
     if (x.isEnum)
     {
       w(".").nl
@@ -460,7 +459,7 @@ class RdfExporter : Exporter
     {
       contribution.slotsOwn.each |slot|
       {
-        if (slot.isMarker) markers.add(slot)
+        if (slot.type.isMarker) markers.add(slot)
         else props.add(slot)
       }
     }
@@ -630,13 +629,12 @@ class RdfExporter : Exporter
     else if (type.isEnum)
     {
       if (type.qname == "sys::UnitQuantity") sh["node"] = nodeShapeRef("sys::UnitQuantityShape")
-      else sh["datatype"] = "xsd:string"
+      else sh["datatype"] = scalarDatatype(type)
     }
     else if (type.isChoice)
     {
-      choice := ns.choice(slot)
-      hasMinCount = !choice.isMaybe
-      hasMaxCount = !choice.isMultiChoice
+      hasMinCount = !MChoice.maybe(slot)
+      hasMaxCount = !MChoice.multiChoice(slot)
     }
     else if (type.isList)
     {
@@ -1130,7 +1128,7 @@ class RdfExporter : Exporter
     type.enum.keys.sort.each |key, i|
     {
       if (i > 0) w(" ")
-      literal(key).w("^^xsd:string")
+      literal(key).w("^^").w(scalarDatatype(type))
     }
     w(") ;").nl
   }
@@ -1201,10 +1199,15 @@ class RdfExporter : Exporter
       case "sys::TimeZone": return "xsd:string"
     }
 
-    if (type.isEnum && type.qname != "sys::Unit" && type.qname != "sys::UnitQuantity")
-      return "xsd:string"
+    if (isLiteralEnum(type)) return qnameToUri(type.qname)
     if (isCustomScalar(type)) return qnameToUri(type.qname)
     throw UnsupportedErr("RDF scalar datatype not supported: ${type.qname}")
+  }
+
+  @NoDoc static Bool isLiteralEnum(Spec type)
+  {
+    type.isEnum && type.qname != "sys::Enum" && type.qname != "sys::Unit" &&
+      type.qname != "sys::UnitQuantity" && type.qname != "sys::TimeZone"
   }
 
   private Bool isCustomScalar(Spec type)
@@ -1477,7 +1480,7 @@ class RdfExporter : Exporter
 
   private This prop(Spec x)
   {
-    if (x.isMarker) return propMarker(x)
+    if (x.type.isMarker) return propMarker(x)
     return propVal(x)
   }
 
@@ -1567,7 +1570,7 @@ class RdfExporter : Exporter
     this.id(instance.id).nl
     w("  a xetoRdf:Record, ").qname(spec.qname).w(" ;").nl
     instanceMembers(instance, spec, "  ")
-    spec.slots.each |s| { if (s.isChoice) instanceChoice(instance, s) }
+    spec.slots.each |s| { if (s.type.isChoice) instanceChoice(instance, s) }
     w(".").nl
     // Each aliased slot points to one blank node. Writing its fields can
     // enqueue another aliased slot before this loop finishes.
@@ -1593,7 +1596,7 @@ class RdfExporter : Exporter
     choiceTags := Str:Bool[:]
     spec.slots.each |slot|
     {
-      if (!slot.isChoice) return
+      if (!slot.type.isChoice) return
       choiceTags[slot.name] = true
       instanceChoiceSelections(instance, slot).each |selection|
       {
@@ -1611,7 +1614,7 @@ class RdfExporter : Exporter
       val := instance[name]
       if (val == null) return
       slot := instanceDeclaredSlot(spec, name) ?: spec.member(name, false)
-      if (slot?.isChoice == true || (val == Marker.val && (slot == null || !slot.isSlot || slot.isQuery)))
+      if (slot?.type?.isChoice == true || (val == Marker.val && (slot == null || !slot.isSlot || slot.isQuery)))
       {
         instanceMember("<" + tagIri(name) + ">", instanceValueSpec(val) ?: ns.sys.obj, val, indent)
         return
@@ -1644,15 +1647,16 @@ class RdfExporter : Exporter
     // Slots and globals both wrap their value type. Parameterized list
     // metadata such as `of` and size constraints remains on that wrapper.
     isMember := slot.isSlot || slot.isGlobal
-    type := isMember && slot.type.isList ? slot : (isMember ? slot.type : slot)
+    type := isMember ? slot.type : slot
+    listContract := type.isList && isMember ? slot : type
     if (type.qname == "sys::Obj") type = instanceValueSpec(val) ?: type
     properties := instanceProperties(slot, propertyId).map |p->Str| { qnameToUri(p) }
     properties.add("<" + tagIri(name) + ">")
     if (properties.size > 1 && type.isList && val is List && !((List)val).isEmpty)
     {
       items := (List)val
-      of := type.of(false)
-      validateListItemType(type, of)
+      of := listContract.of(false)
+      validateListItemType(listContract, of)
       sharedInline(properties, indent) |->Void|
       {
         w("rdf:first ")
@@ -1676,7 +1680,8 @@ class RdfExporter : Exporter
     }
     properties.each |property|
     {
-      instanceMember(property, type, val, indent)
+      if (type.isList) instanceList(property, listContract, val, indent)
+      else instanceMember(property, type, val, indent)
     }
   }
 
@@ -1809,19 +1814,10 @@ class RdfExporter : Exporter
         w(indent).w(property).w(" ").qname("sys::UnitQuantity.${quantity.name}").w(" ;").nl
         return
       }
-      // haystack fidelity carries an enum value as its Str key
-      key := val as Str
-      if (key == null)
-      {
-        scalar := val as Scalar
-          ?: throw UnsupportedErr("Expected ${type.qname} enum value for ${property}, not ${val.typeof}")
-        if (scalar.qname != type.qname)
-          throw UnsupportedErr("Expected ${type.qname} enum value for ${property}, not ${scalar.qname}")
-        key = scalar.val
-      }
-      if (type.enum.spec(key, false) == null)
-        throw UnsupportedErr("Invalid ${type.qname} value: ${key}")
-      w(indent).w(property).w(" ").literal(key).w("^^xsd:string ;").nl
+      actual := instanceValueSpec(val) ?: throw UnsupportedErr("Unknown type for ${property}: ${val.typeof}")
+      w(indent).w(property).w(" ")
+      typedLiteral(val, actual, property)
+      w(" ;").nl
       return
     }
 
@@ -1944,7 +1940,7 @@ class RdfExporter : Exporter
       w(" ;").nl
     }
     instanceMembers(nested, nestedSpec, indent + "  ")
-    nestedSpec.slots.each |s| { if (s.isChoice) instanceChoice(nested, s) }
+    nestedSpec.slots.each |s| { if (s.type.isChoice) instanceChoice(nested, s) }
   }
 
   private Void instanceList(Str property, Spec listType, Obj val, Str indent)
