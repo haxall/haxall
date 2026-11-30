@@ -273,6 +273,15 @@ const class XetoUtil
     return StrBuf(lib.size+2+name.size).add(lib).add("::").add(name).toStr
   }
 
+  ** Return if string has a "::"
+  static Bool isQname(Obj qname)
+  {
+    s := qname.toStr
+    colon := s.index(":")
+    if (colon == null || colon < 1 || colon+2 >= s.size || s[colon+1] != ':') return false
+    return true
+  }
+
   ** Convert "foo.bar::Baz" to simple name "Baz" or null if no "::"
   static Str? qnameToName(Obj qname)
   {

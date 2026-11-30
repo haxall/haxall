@@ -664,6 +664,25 @@ class UtilTest : AbstractXetoTest
     verifyEq(XetoUtil.camelToDotted("FooBar", '-'), "foo-bar")
     verifyEq(XetoUtil.camelToDashed("FooBar"), "foo-bar")
 
+    // isQname
+    verifyEq(XetoUtil.isQname("foo::Bar"), true)
+    verifyEq(XetoUtil.isQname("foo.bar::Baz"), true)
+    verifyEq(XetoUtil.isQname("foo.bar::x"), true)
+    verifyEq(XetoUtil.isQname("foo.bar::Bar.x.y"), true)
+    verifyEq(XetoUtil.isQname("x::Y"), true)
+    verifyEq(XetoUtil.isQname("foo.bar::file:csv"), true)
+    verifyEq(XetoUtil.isQname(Ref("foo.bar::baz")), true)
+    verifyEq(XetoUtil.isQname(""), false)
+    verifyEq(XetoUtil.isQname("foo"), false)
+    verifyEq(XetoUtil.isQname("foo.bar"), false)
+    verifyEq(XetoUtil.isQname("foo.bar:"), false)
+    verifyEq(XetoUtil.isQname("foo.bar::"), false)
+    verifyEq(XetoUtil.isQname("foo.bar:Baz"), false)
+    verifyEq(XetoUtil.isQname(":Y"), false)
+    verifyEq(XetoUtil.isQname("::Y"), false)
+    verifyEq(XetoUtil.isQname("::"), false)
+    verifyEq(XetoUtil.isQname(Ref("baz")), false)
+
     // qnameToName
     verifyEq(XetoUtil.qnameToName("foo::Bar"), "Bar")
     verifyEq(XetoUtil.qnameToName("foo.bar::Baz"), "Baz")
