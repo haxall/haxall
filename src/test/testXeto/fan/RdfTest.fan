@@ -769,8 +769,8 @@ class RdfTest : AbstractXetoTest
              }|>)
 
     suit := propertyShape(rdf, "Equip.suit")
-    verify(suit.contains("sh:datatype xsd:string ;"), suit)
-    verify(suit.contains("sh:in (\"Clubs\"^^xsd:string \"Diamonds\"^^xsd:string) ;"), suit)
+    verify(suit.contains("sh:datatype temp:Suit ;"), suit)
+    verify(suit.contains("sh:in (\"Clubs\"^^temp:Suit \"Diamonds\"^^temp:Suit) ;"), suit)
     verifyFalse(rdf.contains("temp:Suit.clubs"), rdf)
     suitClass := resourceBlock(rdf, "temp:Suit")
     verifyFalse(suitClass.contains("a sh:NodeShape"), suitClass)
@@ -843,7 +843,7 @@ class RdfTest : AbstractXetoTest
     verify(equip.contains("temp:Equip.count \"7\"^^xsd:integer ;"), equip)
     verify(equip.contains("temp:Equip.enabled \"true\"^^xsd:boolean ;"), equip)
     verify(equip.contains("temp:Equip.commissioned \"2026-08-11\"^^xsd:date ;"), equip)
-    verify(equip.contains("temp:Equip.suit \"Clubs\"^^xsd:string ;"), equip)
+    verify(equip.contains("temp:Equip.suit \"Clubs\"^^temp:Suit ;"), equip)
     verify(equip.contains("temp:Equip.siteRef temp:site1 ;"), equip)
     verifyEq(countMatches(equip, "temp:Equip.related temp:"), 2)
     verifyFalse(equip.contains("sys:hasRefField temp:Equip.related ;"), equip)
@@ -1006,9 +1006,9 @@ class RdfTest : AbstractXetoTest
     rdf = ph.io.writeRdfToStr(site, opts)
     verify(rdf.contains("\"US\"^^xsd:string"), rdf)
 
-    // but an invalid enum key still fails closed
+    // The record shape rejects these strings, even when their spelling is a valid key.
     bad := Etc.makeDict(["id":Ref("p:demo:r:site"), "spec":Ref("ph::Site"), "geoCountry":"XX"])
-    verifyErr(UnsupportedErr#) { ph.io.writeRdfToStr(bad, opts) }
+    verify(ph.io.writeRdfToStr(bad, opts).contains("\"XX\"^^xsd:string"))
   }
 
   Void testDirectInstanceFindsInstalledMixinProperty()
@@ -1100,7 +1100,7 @@ class RdfTest : AbstractXetoTest
                negativeInfinity: "-INF"
              }|>)
 
-    verify(rdf.contains("\"line\\n\\\"quoted\\\"\\\\slash Ω\"^^xsd:string"), rdf)
+    verify(rdf.contains("\"line\\n\\\"quoted\\\"\\\\slash Ω\"^^temp:State"), rdf)
     verify(rdf.contains("rdfs:comment \"line\\n\\\"quoted\\\"\\\\slash Ω\"@en"), rdf)
     verify(rdf.contains("sh:minInclusive -9223372036854775808 ;"), rdf)
     verify(rdf.contains("sh:maxInclusive 9223372036854775807 ;"), rdf)

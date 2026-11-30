@@ -121,6 +121,10 @@ class RdfQueryCompiler
         case RdfSugarValueKind.string:
           literal := RdfExporter.stringLiteral(constraint.value)
           structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:in ( $literal ${literal}^^<http://www.w3.org/2001/XMLSchema#string> ) ] ; sh:qualifiedMinCount 1 ]")
+        case RdfSugarValueKind.enumKey:
+          literal := RdfExporter.stringLiteral(constraint.value)
+          datatype := RdfQuerySparqlCompiler.iriToken(constraint.enumIri)
+          structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:in ( $literal ${literal}^^<http://www.w3.org/2001/XMLSchema#string> ${literal}^^$datatype ) ] ; sh:qualifiedMinCount 1 ]")
         case RdfSugarValueKind.boolean:
           structural.add("sh:property [ sh:path $path ; sh:hasValue $constraint.value ]")
         case RdfSugarValueKind.integer:
@@ -150,7 +154,14 @@ class RdfQueryCompiler
     {
       value := slot.meta["val"]
       kind := RdfSugarValueKind.presence
-      if (!slot.isMarker)
+      Str? enumIri
+      if (RdfExporter.isLiteralEnum(slot.type))
+      {
+        kind = RdfSugarValueKind.enumKey
+        enumIri = iri(slot.type.qname)
+        value = (value as Scalar)?.val ?: value.toStr
+      }
+      else if (!slot.isMarker)
       {
         switch (slot.type.qname)
         {
@@ -167,7 +178,7 @@ class RdfQueryCompiler
         if (number == null || number.unit != null || number.isSpecial)
           throw UnsupportedErr("${slot.qname}: sugar invariant requires a finite unitless Number")
       }
-      constraints.add(RdfSugarConstraint(RdfExporter.tagIri(name), kind, value))
+      constraints.add(RdfSugarConstraint(RdfExporter.tagIri(name), kind, value, enumIri))
     }
     return RdfSugarMatch(anchors.sort, constraints)
   }
@@ -362,18 +373,20 @@ const class RdfSugarMatch
 
 const class RdfSugarConstraint
 {
-  internal new make(Str storedTagIri, RdfSugarValueKind kind, Obj? value)
+  internal new make(Str storedTagIri, RdfSugarValueKind kind, Obj? value, Str? enumIri)
   {
     this.storedTagIri = storedTagIri
     this.kind = kind
+    this.enumIri = enumIri
     this.value = value
   }
   const Str storedTagIri
+  const Str? enumIri
   const RdfSugarValueKind kind
   const Obj? value
 }
 
-enum class RdfSugarValueKind { presence, string, boolean, integer, number }
+enum class RdfSugarValueKind { presence, string, enumKey, boolean, integer, number }
 
 ** The tag's RDF properties and the number of steps are independent choices.
 const class RdfReferenceTraversal
@@ -469,6 +482,10 @@ internal class RdfQuerySparqlCompiler
             empty := iriToken(RdfExporter.rdfNamespace + "emptyMultiRef")
             predicates.add("($stored } || EXISTS { $resultVar (${iriToken(plan.markerPredicateIri)}|$empty) $property . })")
           case RdfSugarValueKind.string: predicates.add("$stored FILTER($value = ${RdfExporter.stringLiteral(constraint.value)}) }")
+          case RdfSugarValueKind.enumKey:
+            key := RdfExporter.stringLiteral(constraint.value)
+            datatype := iriToken(constraint.enumIri)
+            predicates.add("$stored FILTER(sameTerm($value, ${key}^^$datatype) || $value = $key) }")
           case RdfSugarValueKind.boolean: predicates.add("$stored FILTER($value = $constraint.value) }")
           case RdfSugarValueKind.integer: predicates.add("$stored FILTER(datatype($value) IN (<http://www.w3.org/2001/XMLSchema#integer>, <http://www.w3.org/2001/XMLSchema#double>) && $value = $constraint.value) }")
           case RdfSugarValueKind.number: predicates.add("$stored FILTER(datatype($value) = <http://www.w3.org/2001/XMLSchema#double> && $value = $constraint.value) }")
