@@ -56,7 +56,7 @@ internal abstract class GenGrid : DefCompilerStep
 
   static Str[] formats()
   {
-     ["zinc", "trio", "json", "csv"]
+     ["zinc", "trio", "hayson", "csv"]
   }
 
   private Void writeGrid(Grid grid, Filetype filetype, OutStream out)
