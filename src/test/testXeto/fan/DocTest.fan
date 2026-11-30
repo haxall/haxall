@@ -9,6 +9,7 @@
 using util
 using xeto
 using xetom
+using xetoc
 using haystack
 using xetodoc
 
@@ -523,6 +524,23 @@ class DocTest : AbstractXetoTest
     verifyLinker("/foo/bar", "/foo/bar")
     verifyLinker("http://xeto.dev/", "http://xeto.dev/")
     verifyLinker("https://xeto.dev/", "https://xeto.dev/")
+    verifyLinker("HTTPS://xeto.dev/", "https://xeto.dev/")
+    verifyLinker(" https://xeto.dev/\n", "https://xeto.dev/")
+
+    // links with any other scheme never resolve, even after the
+    // normalization browsers do
+    [
+      "javascript://%0Aalert(1)",
+      "JAVASCRIPT://x%0aalert(1)",
+      "javascript:alert(1)",
+      " javascript://x%0aalert(1)",
+      "\u0001javascript://x%0aalert(1)",
+      "java\tscript://x%0aalert(1)",
+      "java\nscript:alert(1)",
+      "vbscript://x",
+      "data:text/html,<script>alert(1)</script>",
+      "ftp://xeto.dev/",
+    ].each |x| { verifyEq(DocLinker(docns, lib, doc).resolve(x), null, x) }
 
     // absolute index
     verifyLinker("ph.points::index", "/ph.points/index", "ph.points")
@@ -629,6 +647,8 @@ class DocTest : AbstractXetoTest
     verifyEq(DocLinker(docns, lib, doc).resolve("hx::readAll()#bad"), null)
     verifyEq(DocLinker(docns, lib, doc).resolve("x::"), null)
     verifyEq(DocLinker(docns, lib, doc).resolve("::x"), null)
+    verifyUnverified("javascript::alert(1)", "/javascript/alert(1)", "alert(1)")
+    verifyUnverified("javascript:x::y", "/javascript:x/y", "y")
 
     // error boundary conditions
     verifyLinker("", null)
@@ -669,6 +689,48 @@ class DocTest : AbstractXetoTest
   DocNamespace? docns
   Lib? lib
   Obj? doc
+
+//////////////////////////////////////////////////////////////////////////
+// Unsafe Links
+//////////////////////////////////////////////////////////////////////////
+
+  Void testUnsafeLinks()
+  {
+    // stage a source lib whose doc links are xss payloads, including a
+    // qualified link whose html uri is relative to its own lib
+    stage := tempDir + `unsafe/`
+    stage.delete
+    (stage + `src/xeto/unsafe.links/lib.xeto`).out.print(
+      Str<|pragma: Lib < version: "1.0.0", depends: { { lib: "sys" } } >
+
+           // [a](javascript://%0Aalert(1)) [b](JAVASCRIPT://x%0aalert(1))
+           // [c](javascript:alert(1)) [d](unsafe.links::javascript:alert(1))
+           // [e](https://xeto.dev/) [f](mailto:x@xeto.dev)
+           Foo: Dict
+           |>).close
+    env := FileEnv("doctest", [stage].addAll(Env.cur.path))
+    ns := env.createNamespace(env.repo.resolveDepends([LibDepend("unsafe.links")]))
+
+    out := tempDir + `unsafe-html/`
+    c := DocCompiler
+    {
+      it.ns = ns
+      it.libs = [ns.lib("unsafe.links")]
+      it.outDir = out
+      it.testMode = true
+    }
+    c.compileHtml
+
+    html := (out + `unsafe.links/Foo.html`).readAllStr
+    hrefs := Str[,]
+    Regex<|href=["']([^"']*)["']|>.matcher(html).with |m| { while (m.find) hrefs.add(m.group(1)) }
+    verify(hrefs.contains("https://xeto.dev/"), hrefs.toStr)
+    verify(hrefs.contains("mailto:x@xeto.dev"), hrefs.toStr)
+    verify(hrefs.all |x| { !x.lower.contains("javascript") }, hrefs.toStr)
+
+    // unsafe links are unwrapped to their text
+    verify(html.contains("<p>a b\nc d\n<a href=\"https://xeto.dev/\">e</a>"), html)
+  }
 
 //////////////////////////////////////////////////////////////////////////
 // Util

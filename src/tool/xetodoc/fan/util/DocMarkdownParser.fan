@@ -154,6 +154,15 @@ internal class DocMarkdownParser : LinkResolver
     link := linkNode as Link
     if (link == null) return
 
+    resolveLink(link)
+
+    // never leave an href a browser runs as script, such as an
+    // unresolved javascript: link left as written
+    if (DocLinker.sanitizer.sanitizeLink(link.destination).isEmpty) unlink(link)
+  }
+
+  private Void resolveLink(Link link)
+  {
     orig := link.destination
     try
     {
@@ -175,6 +184,19 @@ internal class DocMarkdownParser : LinkResolver
     {
       warn("link err: $e.toStr [$orig]", loc(link.loc))
     }
+  }
+
+  ** Replace link with its children so it renders as plain text
+  private Void unlink(Link link)
+  {
+    child := link.firstChild
+    while (child != null)
+    {
+      next := child.next
+      link.insertBefore(child)
+      child = next
+    }
+    link.unlink
   }
 
 //////////////////////////////////////////////////////////////////////////

@@ -31,8 +31,12 @@ class DocLinker
   ** and flagged unverified.
   DocLinkUri? resolve(Str x)
   {
-    // handle absolute URIs
-    if (x.startsWith("/") || x.contains("//")) return DocLinkUri(x.toUri)
+    // handle absolute URIs; unsafe schemes such as javascript: never resolve
+    if (x.startsWith("/") || x.contains("//"))
+    {
+      safe := sanitizer.sanitizeLink(x)
+      return safe.isEmpty ? null : DocLinkUri(safe.toUri)
+    }
 
     // parse into libName::docName.slotName#frag
     orig := x
@@ -82,6 +86,9 @@ class DocLinker
     if (slotName != null) return DocLinkUri(DocUtil.qnameToUri("${libName}::${docName}", slotName), slotName, false)
     return DocLinkUri(DocUtil.qnameToUri("${libName}::${docName}", frag), docName, false)
   }
+
+  ** Sanitizer for absolute links and hrefs which browsers could run as script
+  internal static const DefaultUrlSanitizer sanitizer := DefaultUrlSanitizer()
 
   ** Subclass hook after parsing libName::docName.slotName#frag'
   virtual DocLinkUri? doResolve(Str orig, Str? libName, Str docName, Str? slotName, Str? frag)
