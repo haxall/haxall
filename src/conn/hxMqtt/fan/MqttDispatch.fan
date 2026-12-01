@@ -47,6 +47,10 @@ class MqttDispatch : ConnDispatch
 
   override Void onOpen()
   {
+    // the broker sends the messages it queued for a resumed session as soon
+    // as we connect, and the observers do not subscribe until steady state
+    if (!proj.isSteadyState) throw DownErr("Not steady state")
+
     // configure client
     uriVal   := rec["uri"] ?: throw FaultErr("Missing 'uri' tag")
     verVal   := MqttVersion.fromStr(rec["mqttVersion"] ?: "v3_1_1")

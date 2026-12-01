@@ -20,7 +20,7 @@ using mqtt
 **
 class MqttDispatchTest : HxTest
 {
-  @HxTestProj
+  @HxTestProj { meta = "steadyState: 10ms" }
   Void testSharedFilter()
   {
     broker := TestBroker()
@@ -49,7 +49,7 @@ class MqttDispatchTest : HxTest
     finally broker.close
   }
 
-  @HxTestProj
+  @HxTestProj { meta = "steadyState: 10ms" }
   Void testReconnect()
   {
     broker := TestBroker()
@@ -86,7 +86,7 @@ class MqttDispatchTest : HxTest
     finally broker.close
   }
 
-  @HxTestProj
+  @HxTestProj { meta = "steadyState: 10ms" }
   Void testQos2Redelivery()
   {
     broker := TestBroker()
@@ -112,7 +112,7 @@ class MqttDispatchTest : HxTest
     finally broker.close
   }
 
-  @HxTestProj
+  @HxTestProj { meta = "steadyState: 10ms" }
   Void testStaleDisconnect()
   {
     broker := TestBroker()
@@ -136,7 +136,7 @@ class MqttDispatchTest : HxTest
     }
   }
 
-  @HxTestProj
+  @HxTestProj { meta = "steadyState: 10ms" }
   Void testSubscribeRejected()
   {
     broker := TestBroker()
@@ -152,7 +152,7 @@ class MqttDispatchTest : HxTest
     finally broker.close
   }
 
-  @HxTestProj
+  @HxTestProj { meta = "steadyState: 10ms" }
   Void testSubscribeFailure()
   {
     broker  := TestBroker()
@@ -200,7 +200,7 @@ class MqttDispatchTest : HxTest
     verify(details.contains(expected), details)
   }
 
-  @HxTestProj
+  @HxTestProj { meta = "steadyState: 10ms" }
   Void testMaxPacketSize()
   {
     broker := TestBroker()
@@ -226,7 +226,29 @@ class MqttDispatchTest : HxTest
     finally broker.close
   }
 
-  @HxTestProj
+  @HxTestProj { meta = "steadyState: 1sec" }
+  Void testSteadyState()
+  {
+    broker := TestBroker()
+    try
+    {
+      // the connector does not open before steady state, when the broker
+      // would send a resumed session's messages before anything subscribed
+      conn := addConn(broker, [:], false)
+      verifyEq(proj.isSteadyState, false)
+      try { conn.ping.get } catch (Err e) {}
+      verifyEq(broker.connects, 0)
+      verifyEq(conn.status, ConnStatus.down)
+
+      while (!proj.isSteadyState) Actor.sleep(10ms)
+      conn.ping.get
+      verifyEq(broker.connects, 1)
+      verifyEq(conn.status, ConnStatus.ok)
+    }
+    finally broker.close
+  }
+
+  @HxTestProj { meta = "steadyState: 10ms" }
   Void testInvalidFilter()
   {
     ext := (MqttExt)addExt("hx.mqtt")
@@ -250,11 +272,13 @@ class MqttDispatchTest : HxTest
     verifyEq(broker.connects, connects)
   }
 
-  private Conn addConn(TestBroker broker, Str:Obj tags := [:])
+  ** Add a connector; it does not open until steady state
+  private Conn addConn(TestBroker broker, Str:Obj tags := [:], Bool steady := true)
   {
     ext := (MqttExt)addExt("hx.mqtt")
     rec := addRec(["dis":"MQTT", "mqttConn":m, "connOpenRetryFreq":Number(1sec), "uri":`mqtt://127.0.0.1:${broker.port}`].addAll(tags))
     proj.sync
+    while (steady && !proj.isSteadyState) Actor.sleep(10ms)
     return ext.conn(rec.id)
   }
 
