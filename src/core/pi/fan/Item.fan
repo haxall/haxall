@@ -75,6 +75,11 @@ const mixin Item
   ** Metadata
   abstract Dict meta()
 
+  ** The record this item is a tag value of, or null if it isn't one.
+  ** For a table cell this is the row, so a cell renderer can read the
+  ** row's other tags from `rec.meta`.
+  virtual Item? rec() { null }
+
   ** Spec type for this item resolved from data
   virtual Spec spec()
   {
