@@ -215,9 +215,9 @@ const class MqttClient : Actor, MqttConst
   **
   ** Return a future that will be completed when the `SUBACK` is received.
   ** It is completed with an error if the server rejects the subscription.
-  Future subscribe(Str filter, Int opts, SubscriptionListener listener)
+  Future subscribe(Str filter, Int opts, SubscriptionListener listener, Int? subscriptionId := null)
   {
-    sub := Subscribe([filter], [opts])
+    sub := Subscribe([filter], [opts], Properties().add(Property.subscriptionId, subscriptionId))
     msg := ActorMsg("subscribe", sub, Unsafe(listener))
     return sendWhenComplete(pendingConnect.resp, msg).get
   }

@@ -46,6 +46,8 @@ final class SubSend
 
   private RetainHandling _retainHandling := RetainHandling.send
 
+  private Int? _subscriptionId := null
+
   private CallbackListener callbacks
 
   private SubscriptionListener _listener
@@ -108,6 +110,16 @@ final class SubSend
     return this
   }
 
+  ** Identifier the server returns in `Message.subscriptionIds` of each
+  ** message it sends for this subscription. It is not sent to a server
+  ** which does not support subscription identifiers.
+  ** (**MQTT 5 only**)
+  This subscriptionId(Int? val)
+  {
+    this._subscriptionId = val
+    return this
+  }
+
   ** Set the callback to be invoked when the subscription is acknowledged.
   This onSubscribe(|Str topic, ReasonCode reason, Properties props| cb)
   {
@@ -148,7 +160,7 @@ final class SubSend
   Future send()
   {
     if (_topicFilter == null) throw ArgErr("Topic filter not set")
-    return client.subscribe(_topicFilter, buildOpts, _listener)
+    return client.subscribe(_topicFilter, buildOpts, _listener, _subscriptionId)
   }
 
   private Int buildOpts()

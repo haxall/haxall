@@ -562,6 +562,41 @@ class ClientTest : Test
     finally close(client, server)
   }
 
+  Void testSubscriptionId()
+  {
+    verifySubscriptionId(true)
+    verifySubscriptionId(false)
+  }
+
+  private Void verifySubscriptionId(Bool available)
+  {
+    server := ScriptServer(MqttVersion.v5)
+    ids    := ConcurrentMap()
+    client := MqttClient(ClientConfig {
+      it.serverUri = server.uri
+      it.version   = server.version
+      it.clientId  = "clientTest"
+      it.onMessage = |Str topic, Message msg| { ids[ids.size] = msg.subscriptionIds }
+    })
+    try
+    {
+      server.subIdsAvailable.val = available
+      client.connect.get(5sec)
+
+      // the identifier is only sent to a server which supports them
+      client.subscribeWith.topicFilter("a/b").qos0.subscriptionId(7).send.get(5sec)
+      client.subscribeWith.topicFilter("a/c").qos0.send.get(5sec)
+      verifyEq(server.received[1..-1], [available ? "subscribe id=7" : "subscribe", "subscribe"])
+
+      // a message has the identifier of the subscription it was sent for
+      server.publish("a/b", 2, 0, 7)
+      server.publish("a/c")
+      40.times { if (ids.size < 2) Actor.sleep(50ms) }
+      verifyEq([ids[0], ids[1]], Obj?[[7], Int[,]])
+    }
+    finally close(client, server)
+  }
+
   ** Make a client for the server which records listener events
   private MqttClient makeClient(ScriptServer server, ConcurrentMap? events := null)
   {
@@ -659,6 +694,9 @@ internal const class ScriptServer
   ** Maximum packet size to send in CONNACK, or zero for none (5.0 only)
   const AtomicInt maxPacketSize := AtomicInt(0)
 
+  ** Subscription identifiers available in CONNACK (5.0 only)
+  const AtomicBool subIdsAvailable := AtomicBool(true)
+
   ** Answer CONNECT with AUTH instead of CONNACK (5.0 only)
   const AtomicBool auth := AtomicBool(false)
 
@@ -706,12 +744,15 @@ internal const class ScriptServer
   ** Drop the current client connection
   Void drop() { ((TcpSocket)((Unsafe)socketRef.val).val).close }
 
-  ** Publish a message with a payload of the given size to the client (3.1.1 only)
-  Void publish(Str topic, Int size := 2, Int qos := 0)
+  ** Publish a message with a payload of the given size to the client. A
+  ** 5.0 message may have a subscription identifier, which must be under 128.
+  Void publish(Str topic, Int size := 2, Int qos := 0, Int? subId := null)
   {
     out := ((TcpSocket)((Unsafe)socketRef.val).val).out
     out.write(0x30.or(qos.shiftl(1)))
-    len := topic.size + 2 + size + (qos > 0 ? 2 : 0)
+    props := Buf()
+    if (subId != null) props.write(0x0b).write(subId)
+    len := topic.size + 2 + size + (qos > 0 ? 2 : 0) + (version.is5 ? 1 + props.size : 0)
     while (true)
     {
       b := len % 128
@@ -721,6 +762,7 @@ internal const class ScriptServer
     }
     out.writeI2(topic.size).writeChars(topic)
     if (qos > 0) out.writeI2(9)
+    if (version.is5) out.write(props.size).writeBuf(props.flip)
     out.writeBuf(Buf().fill('x', size).flip).flush
   }
 
@@ -767,6 +809,7 @@ internal const class ScriptServer
             props  := Buf().write(0x21).writeI2(1)
             if (reason != null) props.write(0x1f).writeI2(reason.size).writeChars(reason)
             if (maxPacketSize.val > 0) props.write(0x27).writeI4(maxPacketSize.val)
+            if (!subIdsAvailable.val) props.write(0x29).write(0x00)
             out.write(0x20).write(3 + props.size).write(sp).write(connAck.val).write(props.size).writeBuf(props.flip).flush
           }
           else out.write(0x20).write(0x02).write(sp).write(connAck.val).flush
@@ -799,10 +842,12 @@ internal const class ScriptServer
         }
         else if (type == 8)
         {
-          record("subscribe")
+          // a 5.0 SUBSCRIBE is recorded with its subscription identifier
+          pid := body.readU2
+          record(v5 && body.read > 0 && body.read == 0x0b ? "subscribe id=${body.read}" : "subscribe")
           if (!ackSub.val) continue
-          if (v5) out.write(0x90).write(0x04).writeI2(body.readU2).write(0x00).write(0x00).flush
-          else out.write(0x90).write(0x03).writeI2(body.readU2).write(0x00).flush
+          if (v5) out.write(0x90).write(0x04).writeI2(pid).write(0x00).write(0x00).flush
+          else out.write(0x90).write(0x03).writeI2(pid).write(0x00).flush
         }
         else if (type == 12)
         {

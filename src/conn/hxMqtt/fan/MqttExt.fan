@@ -72,14 +72,15 @@ internal const class MqttObservable : Observable
     }
   }
 
-  ** Deliver the message on the given topic to all matching subscribers
+  ** Deliver the message on the given topic to the subscriptions
+  ** of the connector which accept it
   Void deliver(Ref connRef, Str topic, Message msg)
   {
     obs := makeObservation(DateTime.now, Etc.makeDict(["topic":topic, "payload":msg.payload, "userProps":toUserProps(msg.userProps)]))
     subscriptions.each |MqttSubscription sub|
     {
       if (sub.connRef != connRef) return
-      if (!sub.accept(topic)) return
+      if (!sub.accept(topic, msg)) return
       sub.send(obs)
     }
   }
@@ -116,7 +117,13 @@ internal const class MqttSubscription : Subscription
     this.connRef = config["obsMqttConnRef"]
     this.filter  = config["obsMqttTopic"]
     this.qos     = (config["mqttQos"] as Number)?.toInt ?: 0
+    this.subId   = toSubId(filter)
   }
+
+  ** Subscription identifier for a topic filter. It is derived from the
+  ** filter so that it is the same after a restart, when the broker sends
+  ** the messages it queued for the identifiers of the previous run.
+  static Int toSubId(Str filter) { filter.hash.and(MqttConst.maxSubId).max(MqttConst.minSubId) }
 
   ** MQTT connector ref
   const Ref connRef
@@ -127,13 +134,22 @@ internal const class MqttSubscription : Subscription
   ** Configured maximum QoS
   const Int qos
 
+  ** Subscription identifier of the topic filter (MQTT 5 only)
+  const Int subId
+
   ** Outcome of the connector's last SUBSCRIBE for the topic
   ** filter, or null if it has not tried to subscribe it
   MqttSubState? state() { stateRef.val }
   const AtomicRef stateRef := AtomicRef(null)
 
-  ** Does this subscription match the given topic
-  Bool accept(Str topic) { Topic.matches(topic, filter) }
+  ** Is the message on the given topic for this subscription. A 5.0 broker
+  ** sends a copy of a message for each subscription which matches it, with
+  ** that subscription's identifier; the copy is only for that subscription.
+  ** A message without identifiers is for every topic filter which matches.
+  Bool accept(Str topic, Message msg)
+  {
+    (msg.subscriptionIds.isEmpty || msg.subscriptionIds.contains(subId)) && Topic.matches(topic, filter)
+  }
 }
 
 **************************************************************************
@@ -183,6 +199,9 @@ internal class MqttFilter
   ** Did the last `update` record a failure which is not the
   ** same as the failure the topic filter already had
   Bool isNewFailure { private set }
+
+  ** Subscription identifier to subscribe the topic filter with
+  Int subId() { MqttSubscription.toSubId(filter) }
 
   ** Highest QoS requested by the subscriptions
   Int qos() { subs.max |a, b| { a.qos <=> b.qos }?.qos ?: 0 }

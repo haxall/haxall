@@ -52,6 +52,10 @@ internal class ClientSubMgr : ClientHandler
   {
     client.checkCanMessage
 
+    // a subscription identifier is a protocol error if the
+    // server does not support them [MQTT5-3.2.2.3.13]
+    if (!connackProps.subscriptionIdsAvailable) packet.props.add(Property.subscriptionId, null)
+
     // assign a packet identifier
     packet.packetId.val = client.nextPacketId
 

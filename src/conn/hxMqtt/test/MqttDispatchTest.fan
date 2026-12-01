@@ -249,6 +249,50 @@ class MqttDispatchTest : HxTest
   }
 
   @HxTestProj { meta = "steadyState: 10ms" }
+  Void testSubscriptionIds()
+  {
+    broker := TestBroker()
+    try
+    {
+      conn := addConn(broker)
+      obs  := (MqttObservable)conn.ext.observables.first
+      a    := TestObserver()
+      b    := TestObserver()
+      c    := TestObserver()
+      obs.subscribe(a, toConfig(conn, "a/b"))
+      obs.subscribe(b, toConfig(conn, "a/#"))
+      obs.subscribe(c, toConfig(conn, "a/b"))
+      conn.ping.get
+
+      // a 5.0 broker sends a copy for each overlapping topic filter, and
+      // each copy is only for the subscriptions of the filter it names
+      payload := "hi".toBuf.toImmutable
+      obs.deliver(conn.id, "a/b", Message { it.payload = payload; it.qos = QoS.zero; it.subscriptionIds = [MqttSubscription.toSubId("a/b")] })
+      obs.deliver(conn.id, "a/b", Message { it.payload = payload; it.qos = QoS.zero; it.subscriptionIds = [MqttSubscription.toSubId("a/#")] })
+      Actor.sleep(200ms)
+      verifyEq(a.topics, ["a/b"])
+      verifyEq(b.topics, ["a/b"])
+      verifyEq(c.topics, ["a/b"])
+
+      // a copy for an identifier we do not know is not delivered
+      obs.deliver(conn.id, "a/b", Message { it.payload = payload; it.qos = QoS.zero; it.subscriptionIds = [MqttSubscription.toSubId("x/y")] })
+      Actor.sleep(200ms)
+      verifyEq(a.topics, ["a/b"])
+
+      // a message without identifiers is for every filter which matches
+      obs.deliver(conn.id, "a/b", Message { it.payload = payload; it.qos = QoS.zero })
+      verifyEq(a.waitFor(2), ["a/b", "a/b"])
+      verifyEq(b.waitFor(2), ["a/b", "a/b"])
+      verifyEq(c.waitFor(2), ["a/b", "a/b"])
+
+      // identifiers are in range and do not change between runs
+      verifyEq(MqttSubscription.toSubId("a/b"), 94_772)
+      ["", "a/b", "#", "\$share/g/a/+/c"].each |f| { verify((1..268_435_455).contains(MqttSubscription.toSubId(f))) }
+    }
+    finally broker.close
+  }
+
+  @HxTestProj { meta = "steadyState: 10ms" }
   Void testInvalidFilter()
   {
     ext := (MqttExt)addExt("hx.mqtt")

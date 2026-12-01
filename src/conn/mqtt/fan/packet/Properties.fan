@@ -122,6 +122,8 @@ const class Properties
 
   internal Int[] subscriptionIds() { get(Property.subscriptionId, Int#.emptyList) }
 
+  internal Bool subscriptionIdsAvailable() { get(Property.subscriptionIdsAvailable, 1) == 1 }
+
   internal StrPair[] userProps() { get(Property.userProperty, StrPair#.emptyList) }
 
   internal Bool utf8Payload() { get(Property.payloadFormatIndicator, 0) == 1 }

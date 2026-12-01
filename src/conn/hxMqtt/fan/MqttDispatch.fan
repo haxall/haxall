@@ -216,7 +216,7 @@ class MqttDispatch : ConnDispatch
     qos := f.qos
     try
     {
-      client.subscribeWith.topicFilter(f.filter).qos(qos).send.get
+      client.subscribeWith.topicFilter(f.filter).qos(qos).subscriptionId(f.subId).send.get
       f.update(qos, null)
       return null
     }

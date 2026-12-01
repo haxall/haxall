@@ -75,11 +75,12 @@ const class Message
   ** This setting only applies to clients with version >= 5
   const StrPair[] userProps := [,]
 
-  ** Subscription identifiers that match this publication.
+  ** Identifiers of the subscriptions the server sent this message for.
+  ** It is empty if those subscriptions were made without an identifier.
+  ** It must not be set on a message which is published.
   **
   ** This setting only applies to clients with version >= 5
-  ** TODO:FIXIT add support for subscription ids
-  internal const Int[] subscriptionIds := [,]
+  const Int[] subscriptionIds := [,]
 
   ** The content type of the application message
   **
