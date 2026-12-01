@@ -1000,6 +1000,27 @@ const class XetoUtil
     return x.toStr
   }
 
+  ** Convert one scalar from Haystack fidelity to the full fidelity
+  ** of its spec: the inverse of `toHaystack`.  A Str becomes the
+  ** scalar type of the spec, such as a TimeZone or an enum, and a
+  ** Number becomes an Int, Float or Duration.  A value which does
+  ** not convert is returned as it is.
+  static Obj? fromHaystack(Spec spec, Obj? x)
+  {
+    type := spec.type
+    if (x == null || type.isHaystack || !type.isScalar) return x
+    if (x is Str) return type.binding.decodeScalar(x, false) ?: x
+    num := x as Number
+    if (num == null) return x
+    switch (type.binding.type)
+    {
+      case Int#:      return num.toInt
+      case Float#:    return num.toFloat
+      case Duration#: return num.toDuration(false) ?: x
+    }
+    return x
+  }
+
   ** Convert Xeto full level fidelity to a Haystack fidelity
   static Dict toHaystackDict(Dict x)
   {

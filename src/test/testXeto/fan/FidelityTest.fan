@@ -83,6 +83,15 @@ class FidelityTest : AbstractAxonTest
     if (debug) echo("   > ah = $v [$v.typeof]")
     verifyValEq(v, hay)
 
+    // haystack scalar piped to fromHaystack
+    if (full isnot List)
+    {
+      v = XetoUtil.fromHaystack(spec.slot(slot), hay)
+      if (debug) echo("   > fh = $v [$v.typeof]")
+      verifyValEq(v, full)
+      verifySame(XetoUtil.fromHaystack(spec.slot(slot), full), full)
+    }
+
     // Axon spec (does not normalize to Haystack)
     Spec axonS := eval("""spec("hx.test.xeto::Fidelity.${slot}")""")
     v = axonS.get("val")
