@@ -126,6 +126,42 @@ class FantomTest : HaystackTest
     verifyErrMsg(UnknownSlotErr#, "Unknown slot: testAxon::FantomEx.bad") { eval("FantomEx.make.bad") }
   }
 
+  ** A bare type name which two pods have is an error, unless one of
+  ** them is preferred; a qualified name always says which
+  Void testPrefer()
+  {
+    sys := Pod.find("sys")
+    me  := typeof.pod
+    eval := |AxonFFI ffi, Str src->Obj?|
+    {
+      cx := FantomTestContext(this)
+      cx.ffi = ffi
+      return cx.evalExpr(cx.parse(src))
+    }
+    msgOf := |AxonFFI ffi, Str src->Str|
+    {
+      try { eval(ffi, src); return "no err" }
+      catch (Err e) { return e.toStr + " " + (e.cause?.toStr ?: "") }
+    }
+
+    // sys and this pod both have a Zip
+    verifyEq(msgOf(FantomAxonFFI([sys, me]), "Zip.which").contains("Ambiguous type name"), true)
+
+    // the preferred pod wins, and the first of them
+    verifyEq(eval(FantomAxonFFI([sys, me], [me]), "Zip.which"), "testAxon")
+    verifyEq(eval(FantomAxonFFI([sys, me], [me, sys]), "Zip.which"), "testAxon")
+    verifyEq(msgOf(FantomAxonFFI([sys, me], [sys, me]), "Zip.which").contains("which"), true)
+
+    // a preferred pod need not be listed twice
+    verifyEq(eval(FantomAxonFFI([sys], [me]), "Zip.which"), "testAxon")
+
+    // the type which lost is named with its pod
+    verifyEq(eval(FantomAxonFFI([sys, me], [sys]), "testAxon::Zip.which"), "testAxon")
+
+    // a name the preferred pods do not have is found in the rest
+    verifyEq(eval(FantomAxonFFI([sys, me], [me]), "Date.fromStr(\"2024-04-21\")"), Date("2024-04-21"))
+  }
+
   Void testLazyCallList()
   {
     cx := FantomTestContext(this)
@@ -211,6 +247,17 @@ internal class LazyThunkFuncs
     cx := AxonContext.cur
     return "${a.eval(cx)} | " + (b == null ? "omitted" : "${b.eval(cx)}")
   }
+}
+
+**************************************************************************
+** Zip
+**************************************************************************
+
+** A type with the name of one in sys, for testPrefer
+@Js
+internal class Zip
+{
+  static const Str which := "testAxon"
 }
 
 **************************************************************************

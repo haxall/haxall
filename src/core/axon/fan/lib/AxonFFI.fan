@@ -47,10 +47,21 @@ abstract const class AxonFFI
 @Js @NoDoc
 const class FantomAxonFFI : AxonFFI
 {
-  new make(Pod[] pods)
+  ** Make with the pods whose types Axon may name.  Axon has no way to
+  ** import a pod, so a type named with no pod, such as `Date`, is
+  ** looked for in all of them:
+  **   - first in the `prefer` pods, in order: the first pod which has
+  **     a type of the name wins
+  **   - then in the other pods, where it is an error if two have it
+  **
+  ** So `prefer` is how a caller says which pod's `Text` a bare `Text`
+  ** is.  A type shadowed that way is still named with its pod, such
+  ** as `markdown::Text`.  Every pod of `prefer` is also one of `pods`.
+  new make(Pod[] pods, Pod[] prefer := Pod#.emptyList)
   {
-    this.pods = pods
-    this.types = ConcurrentMap()
+    this.pods   = prefer.dup.addAll(pods).unique
+    this.prefer = prefer
+    this.types  = ConcurrentMap()
   }
 
   override Obj? callStatic(AxonContext cx, TopName target, Str name, Expr[] args, AtomicRef cache)
@@ -326,6 +337,11 @@ const class FantomAxonFFI : AxonFFI
 
   private Type? doResolve(Str name)
   {
+    // a preferred pod wins, in order
+    preferred := prefer.eachWhile |pod| { pod.type(name, false) }
+    if (preferred != null) return preferred
+
+    // else the one pod which has it
     Type? match := null
     pods.each |pod|
     {
@@ -343,6 +359,7 @@ const class FantomAxonFFI : AxonFFI
   }
 
   private const Pod[] pods            // namespace of pods to import
+  private const Pod[] prefer          // pods which win an unqualified name, in order
   private const ConcurrentMap types   // resolved unqualified type names
 }
 
