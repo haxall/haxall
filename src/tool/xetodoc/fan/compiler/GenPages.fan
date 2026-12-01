@@ -278,12 +278,16 @@ internal class GenPages: Step
     slots := effective ? spec.slots : spec.slotsOwn
     if (slots.isEmpty) return DocSlot.empty
 
+    // funcs are sorted by name, everything else is declaration order
+    list := slots.list
+    if (spec.name == "Funcs" && spec.parent == null) list = list.dup.sort |a, b| { a.name <=> b.name }
+
     // create map of slots taking into account we may be
     // inheriting duplicated autoNamed slots such as "_0"
     autoNameCount := 0
     acc := Str:DocSlot[:]
     acc.ordered = true
-    slots.each |slot|
+    list.each |slot|
     {
       if (DocUtil.isSpecNoDoc(slot) && !spec.isQuery) return
       d := genSlot(spec, slot)
