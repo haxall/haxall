@@ -7,7 +7,8 @@
 //
 
 // NavItem is an item of the navigation tree which a lib declares as
-// an instance.  It is placed by `under` or by `on`:
+// an instance.  The name of the instance always starts with `nav-`,
+// such as `@nav-sites`.  It is placed by `under` or by `on`:
 //   - `under` has the markers of the folders it may be in, which a
 //     folder selects with a filter such as `under->admin`
 //   - `on` puts it under every rec of a spec
@@ -34,6 +35,10 @@ NavItem: Dict <abstract> {
   // Rank among the items it is shown with, lowest first
   order: Int?
 }
+
+// Root of the navigation tree.  An item at the top of the tree has
+// the `root` marker in its `under`.
+@nav-root: NavFolder { filter: "under->root" }
 
 // NavLink is a place to go to.  A link placed by `under` has an
 // absolute sni.  A link placed by `on` has a relative sni such as

@@ -71,32 +71,40 @@ PiTestLegacy: Dict <icon:"tag", text:"Legacy">
 //////////////////////////////////////////////////////////////////////////
 
 // Root which selects the apps
-@navRoot: NavFolder { text: "Root", filter: "under->navApp" }
+@nav-root: NavFolder { text: "Root", filter: "under->app" }
 
 // Apps
-@navOperate: NavFolder { under: {navApp}, icon: "zap", color: "green", order: 10, filter: "under->navOperate" }
-@navAdmin: NavFolder { under: {navApp}, text: "Administer", order: 20, filter: "under->navAdmin or under->navTools" }
+@nav-operate: NavFolder { under: {app}, icon: "zap", color: "green", order: 10, filter: "under->operate" }
+@nav-admin: NavFolder { under: {app}, text: "Administer", order: 20, filter: "under->admin or under->tools" }
 
 // Links placed by markers
-@navShell: NavLink { under: {navAdmin, navOperate}, sni: "/view/shell", text: "Shell", icon: "code", order: 100 }
-@navSpaces: NavLink { under: {navOperate}, sni: "/db/ph::Space" }
-@navDocs: NavLink { under: {navTools}, sni: "/files/doc/index.md#top" }
-@navNowhere: NavLink { sni: "/view/nowhere" }
+@nav-shell: NavLink { under: {admin, operate}, sni: "/view/shell", text: "Shell", icon: "code", order: 100 }
+@nav-spaces: NavLink { under: {operate}, sni: "/db/ph::Space" }
+@nav-docs: NavLink { under: {tools}, sni: "/files/doc/index.md#top" }
+@nav-nowhere: NavLink { sni: "/view/nowhere" }
+@nav-pi-a: NavLink { sni: "/db/hx.test.xeto::PiTestA" }
+
+// Folder which selects nothing, and two which select each other
+@nav-empty: NavFolder { under: {app}, filter: "under->nothing" }
+@nav-loop-a: NavFolder { under: {admin, loopB}, filter: "under->loopA" }
+@nav-loop-b: NavFolder { under: {loopA}, filter: "under->loopB" }
 
 // Folders of recs
-@navSites: NavFolder { under: {navOperate}, of: Site }
-@navSiteEquips: NavFolder { on: Site, of: Equip, via: "siteRef", filter: "not ahu", order: 200 }
-@navSiteSpaces: NavFolder { on: Site, under: {navOperate}, of: Space, via: "siteRef", text: "Rooms" }
-@navAllPoints: NavFolder { on: Site, of: Point }
+@nav-sites: NavFolder { under: {operate}, of: Site }
+@nav-site-equips: NavFolder { on: Site, of: Equip, via: "siteRef", filter: "not ahu", order: 200 }
+@nav-site-spaces: NavFolder { on: Site, of: Space, via: "siteRef", text: "Rooms" }
+@nav-all-points: NavFolder { on: Site, of: Point }
 
 // Links on a rec
-@navSiteOverview: NavLink { on: Site, sni: "?view=overview", order: 0 }
-@navEquipTrend: NavLink { on: Equip, sni: "?view=trend&span=today#top", text: "Trend" }
+@nav-site-overview: NavLink { on: Site, sni: "?view=overview", order: 0 }
+@nav-equip-trend: NavLink { on: Equip, sni: "?view=trend&span=today#top", text: "Trend" }
 
 // Invalid: each is logged and left out
-@navBadBoth: NavLink { on: Site, under: {navOperate}, sni: "?view=x" }
-@navBadRelNoOn: NavLink { under: {navOperate}, sni: "?view=x" }
-@navBadAbsOn: NavLink { on: Site, sni: "/view/x" }
-@navBadViaItems: NavFolder { on: Site, via: "siteRef" }
-@navBadViaNoOn: NavFolder { under: {navOperate}, of: Equip, via: "siteRef" }
-@navBadViaTag: NavFolder { on: Site, of: Equip, via: "notATag" }
+@badNavName: NavLink { sni: "/view/x" }
+@nav-bad-both: NavLink { on: Site, under: {operate}, sni: "?view=x" }
+@nav-bad-both-folder: NavFolder { on: Site, under: {operate}, of: Equip }
+@nav-bad-rel-no-on: NavLink { under: {operate}, sni: "?view=x" }
+@nav-bad-abs-on: NavLink { on: Site, sni: "/view/x" }
+@nav-bad-via-items: NavFolder { on: Site, via: "siteRef" }
+@nav-bad-via-no-on: NavFolder { under: {operate}, of: Equip, via: "siteRef" }
+@nav-bad-via-tag: NavFolder { on: Site, of: Equip, via: "notATag" }

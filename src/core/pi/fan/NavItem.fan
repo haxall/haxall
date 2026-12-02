@@ -14,7 +14,8 @@ using haystack
 ** an instance of the `pi::NavItem` spec.  It is what the lib wrote:
 ** it does not know what it is under nor what is under it.
 **
-** The `id` is the id of the instance.  The `text`, `icon` and `color`
+** The `id` is the id of the instance, whose name always starts with
+** "nav-".  The `text`, `icon` and `color`
 ** are those declared, or default to those of a spec: the `of` of a
 ** folder of recs, or the spec named by the sni of a link such as
 ** "/db/ph::Site".
