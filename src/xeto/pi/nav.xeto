@@ -50,8 +50,15 @@ NavLink: NavItem {
 }
 
 // NavFolder is a container of items or of recs.  It selects its
-// children of the type `of` with `via` and `filter`.
+// children of the type `of` with `via` and `filter`.  A folder is a
+// place to go to as well: where it goes shows its children.
 NavFolder: NavItem {
+
+  // Where the folder goes, which follows the rules of a link's sni.
+  // The default for a folder of every rec of a type is the recs of
+  // that type, such as `/db/ph::Site`.  For any other folder it is
+  // `/nav/` and the id of the folder.
+  sni: Sni?
 
   // Type of the children: a NavItem type to select the items which
   // libs declare, or the spec of the recs to read.  The default is
