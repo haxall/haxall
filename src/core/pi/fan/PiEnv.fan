@@ -94,9 +94,6 @@ const class PiEnv
 
   ** Connector model registry
   once PiConns conns() { PiConns(ns) }
-
-  ** Index of the nav items which the libs of the namespace declare
-  PiNav nav() { spi.nav }
 }
 
 **************************************************************************
@@ -116,7 +113,6 @@ abstract const class PiEnvSpi
   abstract EnumItems enum(Obj? val)
   abstract EnumItems enumForSpec(Spec spec)
   abstract PiRecCache recCache()
-  abstract PiNav nav()
 }
 
 **************************************************************************
