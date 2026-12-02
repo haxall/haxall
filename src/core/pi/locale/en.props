@@ -353,6 +353,7 @@ replace=Replace
 replaceInFiles=Replace in Files
 repo=Repo
 repos=Repos
+required=Required
 reset=Reset
 right=Right
 rollup=Rollup
