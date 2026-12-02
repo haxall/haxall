@@ -13,6 +13,7 @@ actions=Actions
 activity=Activity
 activities=Activities
 add=Add
+addTag.help=name adds a marker · name:123 a number · name:"text" a string
 additional=Additional
 admin=Admin
 advanced=Advanced
