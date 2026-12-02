@@ -17,6 +17,10 @@ using haystack
 **
 **     /provider/tail?params#frag
 **
+** A relative sni has only params, a fragment or both, such as
+** "?view=table" or "#L10".  It is not a place to go to: add it to an
+** absolute sni with `plus`.
+**
 @Js
 const class Sni
 {
@@ -60,7 +64,8 @@ const class Sni
     return Sni.fromStr(obj.toStr)
   }
 
-  ** Parse from string formatted as "/provider/tail?params#frag"
+  ** Parse from string formatted as "/provider/tail?params#frag",
+  ** or a relative sni formatted as "?params#frag"
   static new fromStr(Str s, Bool checked := true)
   {
     try
@@ -77,7 +82,7 @@ const class Sni
   private static Sni parse(Str s)
   {
     len := s.size
-    if (len == 0 || s[0] != '/') throw Err()
+    if (len == 0) throw Err()
 
     // parse char by char thru sections:
     //   /provider/tail?params#frag
@@ -86,6 +91,13 @@ const class Sni
     params := emptyParams
     Str? frag := null
     section := 0  // 0=provider, 1=tail, 2=paramKey, 3=paramVal, 4=frag
+    switch (s[0])
+    {
+      case '/': section = 0
+      case '?': section = 2
+      case '#': section = 4
+      default:  throw Err()
+    }
     seg := StrBuf()
     paramKey := ""
     for (i := 1; i < len; ++i)
@@ -150,12 +162,16 @@ const class Sni
         if (!str.isEmpty) frag = str
     }
 
+    // a relative sni must have something to add
+    if (s[0] != '/' && params.isEmpty && frag == null) throw Err()
+
     return makeFields(s, provider, tail, params, isDir, frag)
   }
 
   private new makeFields(Str str, Str provider, Str[] tail, Str:Str params, Bool isDir, Str? frag, Dict spills := Etc.dict0)
   {
     this.str      = str
+    this.isRel    = str.isEmpty || str[0] != '/'
     this.provider = provider
     this.tail     = tail
     this.params   = params
@@ -173,8 +189,9 @@ const class Sni
 
   private Sni rebuild(Str[] tail, Str:Str params, Bool dir := this.isDir, Str? frag := this.frag)
   {
+    if (isRel && (!tail.isEmpty || dir)) throw UnsupportedErr("Relative sni: $str")
     s := StrBuf()
-    s.addChar('/')
+    if (!isRel) s.addChar('/')
     if (!provider.isEmpty)
     {
       s.add(provider)
@@ -273,6 +290,10 @@ const class Sni
     return s.toStr
   }
 
+  ** Is this a relative sni, which has only params, a fragment or
+  ** both.  See `plus`.
+  const Bool isRel
+
   ** Is the path a directory (ends with trailing slash)
   @NoDoc const Bool isDir
 
@@ -367,9 +388,11 @@ const class Sni
   ** Get Ref identity for this Sni.
   ** For /db/{id} where id is a valid bare Ref, returns Ref(id).
   ** For all others returns sni:{provider}:{tail-encoded}.
-  ** Params and fragment are never part of identity.
+  ** Params and fragment are never part of identity, so a relative
+  ** sni has none.
   once Ref id()
   {
+    if (isRel) throw UnsupportedErr("Relative sni: $str")
     if (provider == "db" && tail.size == 1 && Ref.isId(tail[0]))
       return Ref(tail[0])
     buf := StrBuf(str.size+16)
@@ -413,6 +436,19 @@ const class Sni
 //////////////////////////////////////////////////////////////////////////
 // Builders
 //////////////////////////////////////////////////////////////////////////
+
+  ** Add a relative sni to this one: its params are set over the
+  ** params of this sni, and its fragment replaces the fragment if it
+  ** has one.  An absolute sni is returned as it is.
+  **
+  **     /db/abc + ?view=table        => /db/abc?view=table
+  **     /db/abc?view=chart#L1 + ?view=table&x=1  => /db/abc?view=table&x=1#L1
+  **     /db/abc + /db/xyz            => /db/xyz
+  @Operator Sni plus(Sni that)
+  {
+    if (!that.isRel) return that
+    return rebuild(tail, that.params.isEmpty ? params : params.dup.setAll(that.params), isDir, that.frag ?: frag)
+  }
 
   ** Return new Sni with the given param set.
   ** If val is null, the param is removed.

@@ -34,7 +34,7 @@ class Build : BuildPod
                "util @{fan.depend}",
                "xeto @{hx.depend}",
                "haystack @{hx.depend}"]
-    srcDirs = [`fan/`, `test/`]
+    srcDirs = [`fan/`]
     resDirs = [`locale/`, `res/`]
     index   = ["xeto.bindings": "pi",
                "pi.conn": "hx.modbus pi::PiModbusConn"]
