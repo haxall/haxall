@@ -125,7 +125,7 @@ abstract class ItemSelection
   Bool contains(Item item)
   {
     ids := selectedIds
-    if (idSetOf !== ids) { idSet = Ref:Ref[:].addList(ids); idSetOf = ids }
+    if (idSetOf !== ids) { idSet = Ref:Ref[:].setList(ids); idSetOf = ids }
     return idSet.containsKey(item.id)
   }
 
@@ -177,14 +177,15 @@ abstract class ItemSelection
   }
 
   ** Every change comes thru here: check the ids, apply the mode and
-  ** the max, and set the holder only if its ids change
+  ** the max, and set the holder only if its ids change.  An id is
+  ** selected once, however many times it is given.
   private Void select(Ref[] newIds, Bool check)
   {
     if (check) newIds.each |id| { if (!isMember(id)) throw UnknownItemErr("Item not in collection: $id") }
 
     if (selectMode.isNone) newIds = Ref#.emptyList
     else if (selectMode.isSingle) { if (newIds.size > 1) newIds = newIds[0..0] }
-    else newIds = trimMax(newIds)
+    else newIds = trimMax(newIds.unique)
 
     if (newIds != selectedIds) selectedIds = newIds.toImmutable
   }
