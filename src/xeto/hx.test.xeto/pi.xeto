@@ -65,3 +65,38 @@ PiTestLegacy: Dict <icon:"tag", text:"Legacy">
 @pi-hx-test-xeto-PiTestLegacy: Pi {
   icon: "star"
 }
+
+//////////////////////////////////////////////////////////////////////////
+// Nav
+//////////////////////////////////////////////////////////////////////////
+
+// Root which selects the apps
+@navRoot: NavFolder { text: "Root", filter: "under->navApp" }
+
+// Apps
+@navOperate: NavFolder { under: {navApp}, icon: "zap", color: "green", order: 10, filter: "under->navOperate" }
+@navAdmin: NavFolder { under: {navApp}, text: "Administer", order: 20, filter: "under->navAdmin or under->navTools" }
+
+// Links placed by markers
+@navShell: NavLink { under: {navAdmin, navOperate}, sni: "/view/shell", text: "Shell", icon: "code", order: 100 }
+@navSpaces: NavLink { under: {navOperate}, sni: "/db/ph::Space" }
+@navDocs: NavLink { under: {navTools}, sni: "/files/doc/index.md#top" }
+@navNowhere: NavLink { sni: "/view/nowhere" }
+
+// Folders of recs
+@navSites: NavFolder { under: {navOperate}, of: Site }
+@navSiteEquips: NavFolder { on: Site, of: Equip, via: "siteRef", filter: "not ahu", order: 200 }
+@navSiteSpaces: NavFolder { on: Site, under: {navOperate}, of: Space, via: "siteRef", text: "Rooms" }
+@navAllPoints: NavFolder { on: Site, of: Point }
+
+// Links on a rec
+@navSiteOverview: NavLink { on: Site, sni: "?view=overview", order: 0 }
+@navEquipTrend: NavLink { on: Equip, sni: "?view=trend&span=today#top", text: "Trend" }
+
+// Invalid: each is logged and left out
+@navBadBoth: NavLink { on: Site, under: {navOperate}, sni: "?view=x" }
+@navBadRelNoOn: NavLink { under: {navOperate}, sni: "?view=x" }
+@navBadAbsOn: NavLink { on: Site, sni: "/view/x" }
+@navBadViaItems: NavFolder { on: Site, via: "siteRef" }
+@navBadViaNoOn: NavFolder { under: {navOperate}, of: Equip, via: "siteRef" }
+@navBadViaTag: NavFolder { on: Site, of: Equip, via: "notATag" }

@@ -1,0 +1,62 @@
+//
+// Copyright (c) 2026, SkyFoundry LLC
+// Licensed under the Academic Free License version 3.0
+//
+// History:
+//   2 Dec 2026  Brian Frank  Creation
+//
+
+// NavItem is an item of the navigation tree which a lib declares as
+// an instance.  It is placed by `under` or by `on`:
+//   - `under` has the markers of the folders it may be in, which a
+//     folder selects with a filter such as `under->admin`
+//   - `on` puts it under every rec of a spec
+// The text, icon and color default to those of a spec: the `of` of a
+// folder of recs, or the spec named by the sni of a link such as
+// `/db/ph::Site`.
+NavItem: Dict <abstract> {
+
+  // Display text, or defaults from the spec
+  text: Text?
+
+  // Icon, or defaults from the spec
+  icon: Icon?
+
+  // Color, or defaults from the spec
+  color: ColorName?
+
+  // Markers of the folders this item may be in
+  under: Dict?
+
+  // Spec of the recs this item is under
+  on: Ref? <of:Spec>
+
+  // Rank among the items it is shown with, lowest first
+  order: Int?
+}
+
+// NavLink is a place to go to.  A link placed by `under` has an
+// absolute sni.  A link placed by `on` has a relative sni such as
+// `?view=table`, which is added to the sni of the rec it is under.
+NavLink: NavItem {
+
+  // Where the link goes
+  sni: Sni
+}
+
+// NavFolder is a container of items or of recs.  It selects its
+// children of the type `of` with `via` and `filter`.
+NavFolder: NavItem {
+
+  // Type of the children: a NavItem type to select the items which
+  // libs declare, or the spec of the recs to read.  The default is
+  // NavItem.
+  of: Ref? <of:Spec>
+
+  // Name of the ref tag of a child rec which points at the rec this
+  // folder is under
+  via: Str?
+
+  // Filter the children must match, applied after `of` and `via`
+  filter: Filter?
+}
