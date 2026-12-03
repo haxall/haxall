@@ -650,7 +650,7 @@ const class HxFuncs
     if (show.contains("err")) list = list.findAll |r| { r.status.isErr }
 
     gb := GridBuilder()
-    gb.addCol("id").addCol("name").addCol("rt").addCol("libStatus").addCol("err")
+    gb.addCol("id").addCol("name").addCol("rt").addCol("libStatus", Etc.dict1("of", Ref("hx::LibStatus"))).addCol("err")
     list.sort |a, b| { a.name <=> b.name }.each |rec|
     {
       status := rec.status

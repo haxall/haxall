@@ -237,8 +237,8 @@
 
   // Return grid of runtime xeto libs and current status:
   //  - name: library dotted name string
-  //  - libBasis: basis enumeration string
-  //  - libStatus: status enumeration string
+  //  - libBasis: basis string typed as `LibBasis`
+  //  - libStatus: status string typed as `LibStatus`
   //  - other cols subject to change
   libs: Func <noSideEffects> { opts: Dict?, returns: Grid }
 
@@ -266,8 +266,8 @@
 
   // Return grid of exts:
   //  - name: library dotted name string
-  //  - libBasis: basis enumeration string
-  //  - extStatus: status enumeration string
+  //  - libBasis: basis string typed as `LibBasis`
+  //  - extStatus: status string typed as `ExtStatus`
   //  - other cols subject to change
   exts: Func { opts: Dict?, returns: Grid }
 
@@ -340,7 +340,7 @@
   //  - id: rec id
   //  - name: spec/func/instance name
   //  - rt: "spec", "func", or "instance"
-  //  - libStatus: "ok" or "err"
+  //  - libStatus: "ok" or "err" typed as `LibStatus`
   //  - err: compiler error messages if the rec is in error
   companionStatus: Func <admin> { opts: Dict?, returns: Grid }
 

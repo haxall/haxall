@@ -15,6 +15,28 @@ SysExt: Ext <abstract>
 // Secret string managed in password store
 Password: Scalar
 
+// Why a lib is in a runtime's namespace
+LibBasis: Enum {
+  boot     <icon:"sys",      color:"purple">  // System lib required to boot
+  sys      <icon:"sys",      color:"blue">    // System lib
+  proj     <icon:"proj",     color:"blue">    // Project lib
+  disabled <icon:"disabled", color:"gray">    // Installed, but not enabled
+}
+
+// Status of a lib in a runtime's namespace
+LibStatus: Enum {
+  ok       <icon:"ok",       color:"green">  // Loaded
+  err      <icon:"err",      color:"red">    // Failed to compile
+  disabled <icon:"disabled", color:"gray">   // Installed, but not enabled
+}
+
+// Status of an extension
+ExtStatus: Enum {
+  ok    <icon:"ok",    color:"green">  // Running
+  warn  <icon:"warn",  color:"amber">  // Running in safe mode
+  fault <icon:"fault", color:"red">    // Failed
+}
+
 // Entity
 +Entity {
   // Last modified time of record -

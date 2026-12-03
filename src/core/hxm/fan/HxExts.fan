@@ -388,7 +388,10 @@ const class HxExtRegistry
 
     gb := GridBuilder()
     gb.setMeta(Etc.dict1("projName", rt.name))
-    gb.addCol("name").addCol("libBasis").addCol("extStatus").addCol("fantomType").addCol("statusMsg")
+    gb.addCol("name")
+      .addCol("libBasis",  Etc.dict1("of", Ref("hx::LibBasis")))
+      .addCol("extStatus", Etc.dict1("of", Ref("hx::ExtStatus")))
+      .addCol("fantomType").addCol("statusMsg")
     list.each |ext|
     {
       spi := ext.spi as HxExtSpi

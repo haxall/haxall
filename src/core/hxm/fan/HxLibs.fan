@@ -147,8 +147,10 @@ const class HxLibs : RuntimeLibs
     // build grid
     gb := GridBuilder()
     gb.setMeta(Etc.dict1("projName", rt.name))
-    gb.addCol("name").addCol("libBasis").addCol("libStatus").addCol("sysOnly")
-      .addCol("version").addCol("doc").addCol("err")
+    gb.addCol("name")
+      .addCol("libBasis",  Etc.dict1("of", Ref("hx::LibBasis")))
+      .addCol("libStatus", Etc.dict1("of", Ref("hx::LibStatus")))
+      .addCol("sysOnly").addCol("version").addCol("doc").addCol("err")
       .addCol("depends", Etc.dict1("hidden", Marker.val))
       .addCol("file", Etc.dict1("hidden", Marker.val))
 
