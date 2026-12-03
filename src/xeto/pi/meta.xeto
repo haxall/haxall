@@ -6,11 +6,15 @@
 //   29 Aug 2026  Brian Frank  Creation
 //
 
-// Presentation of a spec is pi::Pi; only these two tags are meta, used
-// by convention for a view's own declaration and for slot labels.
+// Presentation of a spec is pi::Pi.  A type or an enum item may also
+// declare these three tags on itself.  A Pi instance for the same
+// spec wins over them.
 +Spec {
   // Icon to use for visualization
   icon: Icon?
+
+  // Color to use for visualization
+  color: ColorName?
 
   // Display text
   text: Text?

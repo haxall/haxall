@@ -11,27 +11,29 @@ using xeto
 using haystack
 
 **
-** ItemStatus captures status level icon/color pairs
+** ItemStatus captures status level icon/color pairs.  The common
+** statuses use the status aliases of the icon manifest, such as "ok"
+** and "err", so the icon for a status is defined in one place.
 **
 @Js
 enum class ItemStatus
 {
   abnormal   ("purple", "triangle-alert"),
   alarm      ("red",    "bell"),
-  disabled   ("gray",   "ban"),
+  disabled   ("gray",   "disabled"),
   down       ("amber",  "triangle-alert"),
-  err        ("red",    "circle-x"),
-  fault      ("red",    "circle-x"),
+  err        ("red",    "err"),
+  fault      ("red",    "fault"),
   info       ("blue",   "info"),
   nil        ("gray",   "circle-off"),
-  ok         ("green",  "check"),
+  ok         ("green",  "ok"),
   overridden ("purple", "clock"),
   pending    ("blue",   "hourglass"),
   stale      ("amber",  "check"),
   syncing    ("purple", "refresh-cw"),
-  warn       ("amber",  "triangle-alert"),
+  warn       ("amber",  "warn"),
   unacked    ("green",  "bell"),
-  unknown    ("gray",   "circle-question-mark")
+  unknown    ("gray",   "unknown")
 
 
   private new make(Str colorName, Str iconName)

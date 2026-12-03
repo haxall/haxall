@@ -5653,12 +5653,15 @@ cur|2823|1517
 def||1594
 device||412
 dict||235
+disabled|3172|131
 entity||859
 equip||815
+err|3172|411
 ev||602
 ext||1252
 fandoc||1618
 fantom|972,1855|759
+fault|3172|411
 func||1502
 haystack|748|1594
 his|1617,3452|851
@@ -5684,6 +5687,7 @@ sys||1187
 system||1384
 task||1458
 unknown|3172|403
+warn|3172|1671
 weather||465
 widget||233
 widget-box||233

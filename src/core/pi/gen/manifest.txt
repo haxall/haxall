@@ -24,13 +24,16 @@ dropbox
 def                <tag>
 device             <circuit-board>
 dict               <braces>
+disabled           <ban>                     status
 energy-star                                  conn
 entity             <id-card>
 equip              <hard-drive>
+err                <circle-x>                status
 ev                 <ev-charger>
 ext                <puzzle>
 fandoc             <text-initial>
 fantom             <ghost>                   dev lang
+fault              <circle-x>                status
 func               <square-function>
 google-drive
 github                                       git
@@ -69,6 +72,7 @@ system             <shapes>
 task               <spool>
 tunnel
 unknown            <circle-question-mark>    status
+warn               <triangle-alert>          status
 weather            <cloud-sun>
 widget             <box>
 widget-box         <box>
