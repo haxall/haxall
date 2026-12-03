@@ -49,9 +49,11 @@ NavLink: NavItem {
   sni: Sni
 }
 
-// NavFolder is a container of items or of recs.  It selects its
-// children of the type `of` with `via` and `filter`.  A folder is a
-// place to go to as well: where it goes shows its children.
+// NavFolder is a container of items, of recs, or of subjects.  It
+// selects its children of the type `of` with `via` and `filter`, or
+// with `subjects` they are the nav rows of the subject at its `sni`.
+// A folder is a place to go to as well: where it goes shows its
+// children.
 NavFolder: NavItem {
 
   // Where the folder goes, which follows the rules of a link's sni.
@@ -71,4 +73,8 @@ NavFolder: NavItem {
 
   // Filter the children must match, applied after `of` and `via`
   filter: Filter?
+
+  // The children are the nav rows of the subject at `sni`.  A row
+  // with the `nav` marker expands to the nav rows of its own sni.
+  subjects: Marker?
 }

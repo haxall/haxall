@@ -1,0 +1,38 @@
+//
+// Copyright (c) 2026, SkyFoundry LLC
+// Licensed under the Academic Free License version 3.0
+//
+// History:
+//   3 Dec 2026  Brian Frank  Creation
+//
+
+// Icons and colors for the sys libs.  A Pi binds by name, so this lib
+// does not depend on the libs it presents.
+
+@pi-sys-Bool: Pi { icon: "toggle-left", color: "lime" }
+@pi-sys-Choice: Pi { icon: "tag" }
+@pi-sys-Date: Pi { icon: "calendar" }
+@pi-sys-DateTime: Pi { icon: "calendar" }
+@pi-sys-File: Pi { icon: "file" }
+@pi-sys-Func: Pi { icon: "square-function", color: "rose" }
+@pi-sys-Grid: Pi { icon: "table", color: "indigo" }
+@pi-sys-List: Pi { icon: "rows-3", color: "indigo" }
+@pi-sys-Marker: Pi { icon: "tag" }
+@pi-sys-MultiRef: Pi { icon: "arrow-big-right" }
+@pi-sys-Number: Pi { icon: "hash", color: "purple" }
+@pi-sys-Ref: Pi { icon: "arrow-big-right" }
+@pi-sys-Scalar: Pi { icon: "atom" }
+@pi-sys-Span: Pi { icon: "calendar" }
+@pi-sys-Str: Pi { icon: "case-sensitive", color: "gray" }
+@pi-sys-Time: Pi { icon: "clock" }
+@pi-sys-TimeZone: Pi { icon: "globe" }
+@pi-sys-Unit: Pi { icon: "ruler" }
+@pi-sys-Uri: Pi { icon: "link" }
+
+@pi-sys-files-FantomFile: Pi { icon: "fantom", color: "violet" }
+@pi-sys-files-FileDir: Pi { icon: "folder", color: "yellow" }
+@pi-sys-files-ImageFile: Pi { icon: "image" }
+@pi-sys-files-JavaFile: Pi { icon: "java", color: "blue" }
+@pi-sys-files-JavaScriptFile: Pi { icon: "javascript", color: "teal" }
+@pi-sys-files-MarkdownFile: Pi { icon: "file-text", color: "blue" }
+@pi-sys-files-XetoFile: Pi { icon: "xeto", color: "cyan" }
