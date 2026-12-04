@@ -186,6 +186,38 @@ class CompSpaceEdit
   }
 
 //////////////////////////////////////////////////////////////////////////
+// Feed
+//////////////////////////////////////////////////////////////////////////
+
+  ** Handle a call of the BlockView feed protocol
+  @NoDoc Obj? feedCall(Dict req)
+  {
+    switch (req->type)
+    {
+      case "create":      return feedCreate(req->compSpec, req->x, req->y)
+      case "layout":      layout(req->id, feedLayout(req->x, req->y, req->w))
+      case "link":        link(req->fromRef, req->fromSlot, req->toRef, req->toSlot)
+      case "unlink":      ((Grid)req->links).each |x| { unlink(x->fromRef, x->fromSlot, x->toRef, x->toSlot) }
+      case "duplicate":   return (Dict[])duplicate(req->ids).map |comp| { CompUtil.toFeedDict(comp) }
+      case "delete":      deleteAll(req->ids)
+      case "update":      update(req->id, req->diff)
+      case "batchUpdate": ((Dict[])req->diffs).each |diff| { update(diff.id, diff) }
+      default:            throw Err("Unknown feedCall: $req")
+    }
+    return null
+  }
+
+  private Dict feedCreate(Ref specRef, Number x, Number y)
+  {
+    CompUtil.toFeedDict(create(root.id, specRef.id, CompLayout(x.toInt, y.toInt)))
+  }
+
+  private CompLayout feedLayout(Number x, Number y, Number w)
+  {
+    CompLayout(x.toInt, y.toInt, w.toInt)
+  }
+
+//////////////////////////////////////////////////////////////////////////
 // Overrides
 //////////////////////////////////////////////////////////////////////////
 

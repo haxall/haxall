@@ -279,69 +279,7 @@ const class CompSpaceActor : Actor
 
   private Obj? onFeedCall(CompSpaceActorState state, Dict req)
   {
-    switch (req->type)
-    {
-      case "create":      return onFeedCreate(state, req->compSpec, req->x, req->y)
-      case "layout":      return onFeedLayout(state, req->id, req->x, req->y, req->w)
-      case "link":        return onFeedLink(state, req->fromRef, req->fromSlot, req->toRef, req->toSlot)
-      case "unlink":      return onFeedUnlink(state, req->links)
-      case "duplicate":   return onFeedDuplicate(state, req->ids)
-      case "delete":      return onFeedDelete(state, req->ids)
-      case "update":      return onFeedUpdate(state, req->id, req->diff)
-      case "batchUpdate": return onFeedBatchUpdate(state, req->diffs)
-      default:            throw Err("Unknown feedCall: $req")
-    }
-  }
-
-  private Dict onFeedCreate(CompSpaceActorState s, Ref specRef, Number x, Number y)
-  {
-    comp := s.edit.create(s.cs.root.id, specRef.id, CompLayout(x.toInt, y.toInt))
-    return CompUtil.toFeedDict(comp)
-  }
-
-  private Obj? onFeedLayout(CompSpaceActorState s, Ref compId, Number x, Number y, Number w)
-  {
-    comp := s.edit.layout(compId, CompLayout(x.toInt, y.toInt, w.toInt))
-    return null
-  }
-
-  private Obj? onFeedLink(CompSpaceActorState s, Ref fromRef, Str fromSlot, Ref toRef, Str toSlot)
-  {
-    s.edit.link(fromRef, fromSlot, toRef, toSlot)
-    return null
-  }
-
-  private Obj? onFeedUnlink(CompSpaceActorState s, Grid links)
-  {
-    links.each |link|
-    {
-      s.edit.unlink(link->fromRef, link->fromSlot, link->toRef, link->toSlot)
-    }
-    return null
-  }
-
-  private Obj? onFeedDuplicate(CompSpaceActorState s, Ref[] ids)
-  {
-    comps := s.edit.duplicate(ids)
-    return (Dict[])comps.map |comp| { CompUtil.toFeedDict(comp) }
-  }
-
-  private Obj? onFeedDelete(CompSpaceActorState s, Ref[] ids)
-  {
-    ids.each |id| { s.edit.delete(id) }
-    return null
-  }
-
-  private Obj? onFeedUpdate(CompSpaceActorState s, Ref id, Dict diff)
-  {
-    s.edit.update(id, diff)
-    return null
-  }
-
-  private Obj? onFeedBatchUpdate(CompSpaceActorState s, Dict[] diffs)
-  {
-    diffs.each |diff| { onFeedUpdate(s, diff.id, diff) }
-    return null
+    state.edit.feedCall(req)
   }
 }
 
