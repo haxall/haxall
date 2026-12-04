@@ -31,7 +31,7 @@
 
 @pi-sys-files-FantomFile: Pi { icon: "fantom", color: "violet" }
 @pi-sys-files-FileDir: Pi { icon: "folder", color: "yellow" }
-@pi-sys-files-ImageFile: Pi { icon: "image" }
+@pi-sys-files-ImageFile: Pi { icon: "image", color: "teal" }
 @pi-sys-files-JavaFile: Pi { icon: "java", color: "blue" }
 @pi-sys-files-JavaScriptFile: Pi { icon: "javascript", color: "teal" }
 @pi-sys-files-MarkdownFile: Pi { icon: "file-text", color: "blue" }
