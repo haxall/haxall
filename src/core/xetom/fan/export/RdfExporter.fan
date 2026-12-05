@@ -426,17 +426,6 @@ class RdfExporter : Exporter
   private Void endFieldShape()
   {
     w(".").nl
-    pendingMultiRefLists.each |definition| { w(definition).nl }
-    pendingMultiRefLists.clear
-  }
-
-  ** The link path and the empty marker's sh:in use the same RDF list.
-  private Str sharedMultiRefList(Str[] properties)
-  {
-    head := "_:multiRefAliases.${curLib.name}.${multiRefListCount++}"
-    rest := properties[1..-1].join(" ")
-    pendingMultiRefLists.add("$head rdf:first ${properties.first} ; rdf:rest ( $rest ) .")
-    return head
   }
 
   ** Field inheritance excludes membership through a union's alternatives.
@@ -491,28 +480,19 @@ class RdfExporter : Exporter
   {
     w("  sh:property [").nl
     w("    sh:path xetoRdf:hasMarker ;").nl
-    if (fieldConstraintsByTag)
-    {
-      // A Choice selection marker can be stored only under its shared tag.
-      properties := resultFieldProperties(slot.name).add("<" + tagIri(slot.name) + ">")
-      w("    sh:qualifiedValueShape [ sh:in ( ").w(properties.join(" ")).w(" ) ] ; sh:qualifiedMinCount 1 ;").nl
-    }
-    else
-      w("    sh:hasValue ").qname(slot.qname).w(" ;").nl
+    w("    sh:hasValue <").w(tagIri(slot.name)).w("> ;").nl
     w("  ] ;").nl
   }
 
-  ** Sugar can validate records declared with its anchor or an equivalent sugar.
-  ** Their stored tags use their own property identities, not this shape's owner.
+  ** Computed Choice selections use the slot property of the record’s declared type.
+  ** A reusable shape can check records with several different declared types.
   private Str[] resultFieldProperties(Str tag)
   {
     libraries := Str:Lib[:]
     ns.libs.each |lib| { libraries[lib.name] = lib }
     libraries[curLib.name] = curLib
     properties := Str:Bool[:]
-    // Body members can occur as runtime record types, including when their
-    // stored tag is an undeclared/global value. Use the same definition closure
-    // as selection, rather than omitting members from reusable sugar shapes.
+    // Query body members can themselves be declared record types.
     RdfQueryCompiler.recordDefinitions(libraries.vals).each |type|
     {
       if (!RdfQueryResultShaclShapes.isRecordType(type)) return
@@ -656,27 +636,14 @@ class RdfExporter : Exporter
       throw UnsupportedErr("RDF slot type mapping not supported for ${slot.qname} of ${type.qname}")
     }
 
-    // A reusable field shape accepts each property used to store this tag.
-    byTag := fieldConstraintsByTag && slot.name != "spec" && !slot.isQuery
-    propertyIris := byTag ? resultFieldProperties(slot.name) : null
-    requiredMultiRef := hasMinCount && type.isMultiRef
-    path := ""
-    Str? aliasList
-    if (propertyIris == null) path = qnameToUri(slot.name == "spec" ? "sys::spec" : slot.qname)
-    else if (requiredMultiRef && propertyIris.size == 1) path = propertyIris.first
-    else
-    {
-      aliasList = requiredMultiRef && propertyIris.size > 1 ? sharedMultiRefList(propertyIris) :
-        "( " + propertyIris.join(" ") + " )"
-      path = "[ sh:alternativePath $aliasList ]"
-    }
+    path := "<" + tagIri(slot.name) + ">"
+    if (slot.name == "spec") path = qnameToUri("sys::spec")
+    else if (type.isChoice)
+      path = fieldConstraintsByTag ? "[ sh:alternativePath ( " + resultFieldProperties(slot.name).join(" ") + " ) ]" : qnameToUri(slot.qname)
 
-    // An explicitly empty MultiRef satisfies presence without any target links.
-    if (requiredMultiRef)
+    if (hasMinCount && type.isMultiRef)
     {
-      emptyCheck := aliasList == null ? "sh:hasValue $path" :
-        "sh:qualifiedValueShape [ sh:in $aliasList ] ; sh:qualifiedMinCount 1"
-      w("  sh:node [ sh:or ( [ sh:property [ sh:path $path ; sh:minCount 1 ] ] [ sh:property [ sh:path xetoRdf:emptyMultiRef ; $emptyCheck ] ] ) ] ;").nl
+      w("  sh:node [ sh:or ( [ sh:property [ sh:path $path ; sh:minCount 1 ] ] [ sh:property [ sh:path xetoRdf:emptyMultiRef ; sh:hasValue $path ] ] ) ] ;").nl
     }
     else if (hasMinCount) sh["minCount"] = "1"
     if (hasMaxCount) sh["maxCount"] = "1"
@@ -749,7 +716,7 @@ class RdfExporter : Exporter
       }
       else
       {
-        w("[ sh:inversePath ").qname(inverseQname).w(" ]")
+        writeViaPath(query, inverseQname, true)
       }
       return
     }
@@ -770,11 +737,12 @@ class RdfExporter : Exporter
       source = source[0..-2]
     }
 
-    property := source == "spec" ? "sys::spec" : resolveQueryName(query, source)
+    name := source.split('.').last.split(':').last
     if (!quantifier.isEmpty)
       w(quantifier == "+" ? "[ sh:oneOrMorePath " : "[ sh:zeroOrMorePath ")
     if (inverse) w("[ sh:inversePath ")
-    qname(property)
+    if (name == "spec") qname("sys::spec")
+    else w("<").w(tagIri(name)).w(">")
     if (inverse) w(" ]")
     if (!quantifier.isEmpty) w(" ]")
   }
@@ -818,11 +786,7 @@ class RdfExporter : Exporter
     lib := curLib
     if (lib == null || !qname.startsWith("${lib.name}::")) return null
     local := qname[qname.index("::") + 2..-1]
-    dot := local.index(".")
-    if (dot == null) return lib.spec(local, false)
-    parent := lib.spec(local[0..<dot], false)
-    if (parent == null) return null
-    return parent.slot(local[dot + 1..-1], false)
+    return XetoUtil.libSpec(lib, local)
   }
 
   ** Unit constraints on a Number can come from its bounds or fixed value.
@@ -1565,23 +1529,16 @@ class RdfExporter : Exporter
 
   override This instance(Dict instance)
   {
+    id := instance.id
+    if (resolveSpec(id.id)?.qname == id.id)
+      throw ArgErr("lookup record ID @${id.id} is also the ID of a spec")
     spec := instanceSpec(instance)
     if (!wrotePrefixes) prefixDefs()
-    this.id(instance.id).nl
+    this.id(id).nl
     w("  a xetoRdf:Record, ").qname(spec.qname).w(" ;").nl
     instanceMembers(instance, spec, "  ")
     spec.slots.each |s| { if (s.type.isChoice) instanceChoice(instance, s) }
     w(".").nl
-    // Each aliased slot points to one blank node. Writing its fields can
-    // enqueue another aliased slot before this loop finishes.
-    for (i := 0; i < pendingInline.size; ++i)
-    {
-      w("_:inline").w(firstInlineIndex + i).w(" ")
-      pendingInline[i].call
-      w(".").nl
-    }
-    firstInlineIndex += pendingInline.size
-    pendingInline.clear
     return this
   }
 
@@ -1621,10 +1578,10 @@ class RdfExporter : Exporter
       }
       // Reflection removes selection tags even when they hold ordinary slot values.
       if (slot == null) slot = instanceValueSpec(val) ?: ns.sys.obj
-      storedField(name, slot, slot.isSlot ? slot.qname : "${spec.qname}.$name", val, indent)
+      storedField(name, slot, val, indent)
     }
     members := ns.reflect(instance, spec).members.dup
-    members.sort |a, b| { instanceProperty(spec, a) <=> instanceProperty(spec, b) }
+    members.sort |a, b| { a.name <=> b.name }
     members.each |member|
     {
       if (member.name == "id" || member.name == "spec" || member.isChoice || choiceTags.containsKey(member.name)) return
@@ -1638,11 +1595,11 @@ class RdfExporter : Exporter
       ref := val as Ref
       if (ref != null && ref.id == "x" && !storedNames.containsKey(member.name)) return
 
-      storedField(member.name, slot, instanceProperty(spec, member), val, indent)
+      storedField(member.name, slot, val, indent)
     }
   }
 
-  private Void storedField(Str name, Spec slot, Str propertyId, Obj val, Str indent)
+  private Void storedField(Str name, Spec slot, Obj val, Str indent)
   {
     // Slots and globals both wrap their value type. Parameterized list
     // metadata such as `of` and size constraints remains on that wrapper.
@@ -1650,47 +1607,9 @@ class RdfExporter : Exporter
     type := isMember ? slot.type : slot
     listContract := type.isList && isMember ? slot : type
     if (type.qname == "sys::Obj") type = instanceValueSpec(val) ?: type
-    properties := instanceProperties(slot, propertyId).map |p->Str| { qnameToUri(p) }
-    properties.add("<" + tagIri(name) + ">")
-    if (properties.size > 1 && type.isList && val is List && !((List)val).isEmpty)
-    {
-      items := (List)val
-      of := listContract.of(false)
-      validateListItemType(listContract, of)
-      sharedInline(properties, indent) |->Void|
-      {
-        w("rdf:first ")
-        instanceListItem(properties.first, of, items.first, "")
-        w(" ; rdf:rest ( ")
-        items.eachRange(1..-1) |item| { instanceListItem(properties.first, of, item, ""); w(" ") }
-        w(") ")
-      }
-      return
-    }
-    if (properties.size > 1 && val is Dict && (type.isDict || type.qname == "sys::Obj") && !type.isMultiRef)
-    {
-      sharedInline(properties, indent) |->Void| { inlineMembers(val, type, "") }
-      return
-    }
-    num := val as Number
-    if (properties.size > 1 && type.qname == "sys::Number" && num?.unit != null)
-    {
-      sharedInline(properties, indent) |->Void| { quantityMembers(properties.first, num, "") }
-      return
-    }
-    properties.each |property|
-    {
-      if (type.isList) instanceList(property, listContract, val, indent)
-      else instanceMember(property, type, val, indent)
-    }
-  }
-
-  ** Write one value node per stored occurrence and link every slot alias to it.
-  private Void sharedInline(Str[] properties, Str indent, |->Void| members)
-  {
-    node := "_:inline" + (firstInlineIndex + pendingInline.size)
-    pendingInline.add(members)
-    properties.each |p| { w(indent).w(p).w(" ").w(node).w(" ;").nl }
+    property := "<" + tagIri(name) + ">"
+    if (type.isList) instanceList(property, listContract, val, indent)
+    else instanceMember(property, type, val, indent)
   }
 
   internal static Str[] instanceProperties(Spec spec, Str property)
@@ -1713,12 +1632,6 @@ class RdfExporter : Exporter
     slot := instanceSlot(parent, tag, libraries)
     property := slot != null && slot.isSlot ? slot.qname : "${parent.qname}.$tag"
     return slot == null ? [property] : instanceProperties(slot, property)
-  }
-
-  private Str instanceProperty(Spec parent, ReflectMember member)
-  {
-    spec := instanceDeclaredSlot(parent, member.name) ?: member.spec
-    return spec.isSlot ? spec.qname : "${parent.qname}.${member.name}"
   }
 
   ** Reflection exposes a mixin slot as the target library's materialized
@@ -2251,10 +2164,6 @@ class RdfExporter : Exporter
 //////////////////////////////////////////////////////////////////////////
 
   private Bool needsUnitNames
-  private Int multiRefListCount
-  private Str[] pendingMultiRefLists := [,]
-  private Int firstInlineIndex
-  private |->Void|[] pendingInline := [,]
   private Bool isSys
   private Bool resultConstraints
   private Bool fieldConstraintsByTag
