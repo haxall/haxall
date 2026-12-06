@@ -255,6 +255,26 @@ class RdfTest : AbstractXetoTest
     }
   }
 
+  Void testTemporaryMixinGlobalChoice()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Mode: Choice
+           AutoMode: Mode { autoMode }
+           +Entity { *mode: Mode }|>)
+    tags := Str:Obj["id":Ref("sample"), "spec":Ref("sys::Entity"), "autoMode":Marker.val]
+    buf := Buf()
+    opts := Etc.dict1("baseUri", `urn:project:`)
+    RdfExporter(ns, buf.out, opts).start.runtimeInstances(lib, [Etc.makeDict(tags)]).end
+    rdf := buf.flip.readAllStr
+    verify(rdf.contains("<http://xeto.dev/rdf/tag#mode> ${lib.name}:AutoMode"), rdf)
+    tags["mode"] = Ref("target")
+    verifyErrMsg(ArgErr#, "record @sample stores a value under Choice slot ${lib.name}::Entity.mode")
+    {
+      RdfExporter(ns, Buf().out, opts).start.runtimeInstances(lib, [Etc.makeDict(tags)])
+    }
+  }
+
   Void testRuntimeExportUsesOnlySuppliedRecords()
   {
     ns := createNamespace(["sys"])
@@ -622,7 +642,7 @@ class RdfTest : AbstractXetoTest
     verify(equip.contains("<http://xeto.dev/rdf/tag#siteRef> temp:site1 ;"), equip)
     verify(equip.contains("<http://xeto.dev/rdf/tag#address> ["), equip)
     verify(equip.contains("<http://xeto.dev/rdf/tag#names> ("), equip)
-    verify(equip.contains("temp:Equip.heatingProcesses temp:HotWaterHeating ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#heatingProcesses> temp:HotWaterHeating ;"), equip)
     verify(equip.contains("qudt:numericValue \"50.0\"^^xsd:double ;"), equip)
     verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#imported> ;"), equip)
     verifyFalse(equip.contains("temp:Equip.points"), equip)
@@ -941,8 +961,8 @@ class RdfTest : AbstractXetoTest
     verifyFalse(optionalMulti.contains("sh:maxCount"), optionalMulti)
 
     equip := instanceBlock(rdf, "equip1")
-    verify(equip.contains("temp:MultiEquip.heatingProcesses temp:HotWaterHeating ;"), equip)
-    verify(equip.contains("temp:MultiEquip.heatingProcesses temp:SteamHeating ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#heatingProcesses> temp:HotWaterHeating ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#heatingProcesses> temp:SteamHeating ;"), equip)
     verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#hotWaterHeating>"), equip)
     verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#steamHeating>"), equip)
     verifyFalse(equip.contains("xetoRdf:hasMarker temp:"), equip)
@@ -1392,7 +1412,7 @@ class RdfTest : AbstractXetoTest
   {
     field := property.split('.').last
     path := property.startsWith("[") ? property :
-      (["plain", "heatingProcess", "heatingProcesses"].contains(field) ? "temp:$property" : "<http://xeto.dev/rdf/tag#$field>")
+      (field == "plain" ? "temp:$property" : "<http://xeto.dev/rdf/tag#$field>")
     if (!property.startsWith("[")) rdf = resourceBlock(rdf, "temp:" + property.split('.').first + "-fields a sh:NodeShape ;")
     start := rdf.index("sh:path $path ;")
     if (start == null) throw Err("Missing property shape for ${property}")
