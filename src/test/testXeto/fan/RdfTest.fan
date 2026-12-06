@@ -287,7 +287,7 @@ class RdfTest : AbstractXetoTest
     RdfExporter(ns, buf.out, Etc.dict0).start.runtimeInstances(lib, [untyped, typed]).end
     rdf := buf.flip.readAllStr.replace(lib.name, "temp")
     untypedRdf := instanceBlock(rdf, "untyped")
-    verify(untypedRdf.contains("xetoRdf:Record"), untypedRdf)
+    verify(untypedRdf.contains("sys:Entity"), untypedRdf)
     verifyFalse(untypedRdf.contains("sys:spec"), untypedRdf)
     verifyFalse(untypedRdf.contains("sys:hasRefField"), untypedRdf)
     typedRdf := instanceBlock(rdf, "typed")
@@ -877,7 +877,7 @@ class RdfTest : AbstractXetoTest
              }|>)
 
     equip := instanceBlock(rdf, "equip1")
-    verify(equip.contains("a xetoRdf:Record, temp:Equip ;"), equip)
+    verify(equip.contains("a sys:Entity, temp:Equip ;"), equip)
     verify(equip.contains("<http://xeto.dev/rdf/tag#dis> \"AHU-1\"^^xsd:string ;"), equip)
     verify(equip.contains("<http://xeto.dev/rdf/tag#count> \"7\"^^xsd:integer ;"), equip)
     verify(equip.contains("<http://xeto.dev/rdf/tag#enabled> \"true\"^^xsd:boolean ;"), equip)
@@ -895,10 +895,10 @@ class RdfTest : AbstractXetoTest
     verifyFalse(equip.contains("rdfs:label"), equip)
 
     person := instanceBlock(rdf, "person1")
-    verify(person.contains("xetoRdf:sourceId temp:address1 ;"), person)
+    verify(person.contains("<http://xeto.dev/rdf/tag#id> temp:address1 ;"), person)
     verifyFalse(person.contains("sys:hasRefField temp:Person.address"), person)
     address := instanceBlock(rdf, "address1")
-    verify(address.contains("a xetoRdf:Record, temp:Address ;"), address)
+    verify(address.contains("a sys:Entity, temp:Address ;"), address)
     verify(address.contains("<http://xeto.dev/rdf/tag#city> \"Norfolk\"^^xsd:string ;"), address)
   }
 

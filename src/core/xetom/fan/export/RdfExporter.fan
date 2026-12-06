@@ -386,7 +386,9 @@ class RdfExporter : Exporter
   private Void lookupFieldShape(Spec type)
   {
     fields := nodeShapeRef(type.qname)
-    w("  sh:or ( [ sh:not [ sh:class xetoRdf:Record ] ] ")
+    w("  sh:or ( [ sh:not [ sh:nodeKind sh:IRI ; sh:class sys:Entity ] ] ")
+    if (type.qname == "sys::Entity")
+      w("[ sh:not [ ").w(declaredClassConstraint("sys:Entity")).w(" ] ] ")
     if (type.isOr)
     {
       libraries := ns.libs.dup
@@ -506,7 +508,7 @@ class RdfExporter : Exporter
     if (slot.name == "id" && type.isRef)
     {
       min := slot.isMaybe ? "" : "sh:minCount 1 ; "
-      w("  sh:or ( [ sh:nodeKind sh:IRI ] [ sh:nodeKind sh:BlankNode ; sh:property [ sh:path xetoRdf:sourceId ; sh:nodeKind sh:IRI ; ${min}sh:maxCount 1 ] ] ) ;").nl
+      w("  sh:or ( [ sh:nodeKind sh:IRI ] [ sh:nodeKind sh:BlankNode ; sh:property [ sh:path <").w(tagIri("id")).w("> ; sh:nodeKind sh:IRI ; ${min}sh:maxCount 1 ] ] ) ;").nl
       return
     }
 
@@ -554,7 +556,7 @@ class RdfExporter : Exporter
       if (slot.name == "spec" && (of == null || of == "sys::Spec"))
         sh["class"] = "rdfs:Class"
       else
-        sh["class"] = of == null ? "xetoRdf:Record" : qnameToUri(of)
+        sh["class"] = of == null ? "sys:Entity" : qnameToUri(of)
       if (of == "sys::Dict")
       {
         sh.remove("class")
@@ -565,7 +567,7 @@ class RdfExporter : Exporter
         sh.remove("class")
         fitting = RdfQueryCompiler(ns, curLib).fittingShape(slot.of)
       }
-      else if (of != null)
+      else if (of != null && of != "sys::Entity")
       {
         libraries := ns.libs.dup
         if (!libraries.contains(curLib)) libraries.add(curLib)
@@ -573,12 +575,14 @@ class RdfExporter : Exporter
         members := RdfQueryCompiler.recordDefinitions(libraries).findAll |candidate|
           { candidate.parent?.isQuery == true && candidate.fits(target) &&
             !RdfQueryCompiler.hasNominalClassPath(candidate, target) }
+        if (target.isOr && target.ofs(false) != null)
+          fitting = declaredClassConstraint(sh.remove("class"))
         if (!members.isEmpty)
         {
           alternatives := members.map |member->Str| { qnameToUri(member.qname) }.unique.sort
-          alternatives.remove(sh["class"])
-          alternatives.insert(0, sh.remove("class"))
-          sh["or"] = "( " + alternatives.map |uri->Str| { "[ sh:class $uri ]" }.join(" ") + " )"
+          branches := alternatives.map |uri->Str| { "[ sh:class $uri ]" }
+          nominal := fitting ?: "sh:class " + sh.remove("class")
+          fitting = "sh:or ( [ $nominal ] " + branches.join(" ") + " )"
         }
       }
       if (type.isMultiRef) hasMaxCount = false
@@ -634,8 +638,8 @@ class RdfExporter : Exporter
     else w(path)
     w(" ;").nl
     sh.each |v, n| { w("    sh:").w(n).w(" ").w(v).w(" ;").nl }
-    if ((type.isRef || type.isMultiRef) && slot.name != "spec" && slot.of(false) != null)
-      w("    sh:class xetoRdf:Record ;").nl
+    if ((type.isRef || type.isMultiRef) && slot.name != "spec" && sh["class"] != "sys:Entity")
+      w("    sh:class sys:Entity ;").nl
     if (fitting != null) w("    ").w(fitting).w(" ;").nl
     if (type.isEnum && type.qname != "sys::Unit" &&
         type.qname != "sys::TimeZone")
@@ -947,11 +951,11 @@ class RdfExporter : Exporter
       {
         return presenceByName.getOrAdd(name) |->Str|
         {
-          if (name == "id") return "[ sh:or ( [ sh:nodeKind sh:IRI ] [ sh:property [ sh:path xetoRdf:sourceId ; sh:minCount 1 ] ] ) ]"
+          if (name == "id") return "[ sh:or ( [ sh:nodeKind sh:IRI ] [ sh:property [ sh:path <${tagIri(name)}> ; sh:minCount 1 ] ] ) ]"
           if (name == "spec") return "[ sh:property [ sh:path sys:spec ; sh:minCount 1 ] ]"
           owners := RdfQueryCompiler.choiceOwners(ns, candidates, libs, name, explicitTargets ? anchor : null).map |s->Str| { qnameToUri(s.qname) }.sort
           path := "<" + tagIri(name) + ">"
-          return "[ " + RdfQueryCompiler.storedPresence(path, owners) + " ]"
+          return "[ " + RdfQueryCompiler.storedPresence(path, owners, "sys:Entity") + " ]"
         }
       }
       return fields.size == 1 ? fields.first : "[ sh:and ( " + fields.join(" ") + " ) ]"
@@ -1065,7 +1069,17 @@ class RdfExporter : Exporter
     predicate := "sh:class " + qnameToUri(type.qname)
     if (type.qname == "sys::Dict") predicate = dictFitting()
     else if (type.isSugar) predicate = RdfQueryCompiler(ns, curLib).fittingShape(type)
+    else if (type.isOr && type.ofs(false) != null) predicate = declaredClassConstraint(qnameToUri(type.qname))
     return "sh:or ( [ sh:property [ sh:path sys:spec ; sh:maxCount 0 ] ] [ $predicate ] )"
+  }
+
+  ** Match the stored spec or an effective rdf:type other than the lookup assertion.
+  private static Str declaredClassConstraint(Str target)
+  {
+    ancestry := "[ sh:zeroOrMorePath rdfs:subClassOf ]"
+    stored := "sh:property [ sh:path ( sys:spec $ancestry ) ; sh:hasValue $target ]"
+    effective := "sh:property [ sh:path rdf:type ; sh:qualifiedValueShape [ sh:not [ sh:hasValue sys:Entity ] ; sh:property [ sh:path $ancestry ; sh:hasValue $target ] ] ; sh:qualifiedMinCount 1 ]"
+    return "sh:or ( [ $stored ] [ $effective ] )"
   }
 
   private Str dictFitting()
@@ -1558,7 +1572,7 @@ class RdfExporter : Exporter
     if (!wrotePrefixes) prefixDefs()
     this.lookupRecordId = id
     this.id(id).nl
-    w("  a xetoRdf:Record, ").qname(spec.qname).w(" ;").nl
+    w("  a sys:Entity, ").qname(spec.qname).w(" ;").nl
     instanceMembers(instance, spec, "  ")
     w(".").nl
     return this
@@ -1891,7 +1905,7 @@ class RdfExporter : Exporter
     nestedId := nested["id"]
     if (nestedId != null)
     {
-      w(indent).w("  xetoRdf:sourceId ")
+      w(indent).w("  <").w(tagIri("id")).w("> ")
       type := instanceValueSpec(nestedId)
       if (nestedId is Ref) id(nestedId)
       else if (type != null && type.isScalar && !type.isMarker &&
