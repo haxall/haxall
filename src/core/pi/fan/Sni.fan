@@ -327,7 +327,7 @@ const class Sni
   {
     s := params["sel"]
     if (s == null) return null
-    if (s.startsWith("\$")) return spills[s[1..-1]] as Ref[]
+    if (s.startsWith("\$")) return spill("sel") as Ref[]
     acc := Ref[,]
     s.split(',').each |x| { acc.add(Ref(x)) }
     return acc
@@ -452,14 +452,33 @@ const class Sni
 
   ** Return new Sni with the given param set.
   ** If val is null, the param is removed.
-  ** Returns this if unchanged.
+  ** Returns this if unchanged.  A value the param spilled is removed.
   Sni set(Str name, Str? val)
   {
-    if (params[name] == val) return this
+    cur := params[name]
+    if (cur == val) return this
     newParams := params.dup
     if (val != null) newParams[name] = val
     else newParams.remove(name)
-    return rebuild(tail, newParams)
+    sni := rebuild(tail, newParams)
+    return cur != null && cur.startsWith("\$") ? sni.replaceSpills(Etc.dictRemove(spills, cur[1..-1])) : sni
+  }
+
+  ** Value of a param that was spilled, or null if the param is not
+  ** spilled or its value is not available (string-only reparse)
+  Obj? spill(Str name)
+  {
+    s := params[name]
+    return s != null && s.startsWith("\$") ? spills[s[1..-1]] : null
+  }
+
+  ** Return new Sni with the param set to a "$key" placeholder and
+  ** the value in [spills]
+  Sni setSpill(Str name, Obj val)
+  {
+    sni := set(name, null)
+    key := spillKey(sni.spills)
+    return sni.set(name, "\$$key").replaceSpills(Etc.dictSet(sni.spills, key, val.toImmutable))
   }
 
   ** Set view name
@@ -473,22 +492,9 @@ const class Sni
   ** carried by the [spills] Dict.  See [sel].
   Sni setSel(Ref[]? ids)
   {
-    // strip current spilled value if any
-    cur := params["sel"]
-    newSpills := spills
-    if (cur != null && cur.startsWith("\$"))
-      newSpills = Etc.dictRemove(newSpills, cur[1..-1])
-
-    if (ids == null) return set("sel", null).replaceSpills(newSpills)
-
-    // spill if too many to inline
-    if (ids.size > maxInlineRefs)
-    {
-      key := spillKey(newSpills)
-      newSpills = Etc.dictSet(newSpills, key, ids.toImmutable)
-      return set("sel", "\$$key").replaceSpills(newSpills)
-    }
-    return set("sel", ids.join(",") |id| { id.id }).replaceSpills(newSpills)
+    if (ids == null) return set("sel", null)
+    if (ids.size > maxInlineRefs) return setSpill("sel", ids)
+    return set("sel", ids.join(",") |id| { id.id })
   }
 
   ** Return copy with the given spills Dict, or this if unchanged
