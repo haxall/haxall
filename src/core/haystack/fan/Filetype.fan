@@ -339,6 +339,13 @@ const class Filetype
     gridWriter(out, ioOpts).writeGrid(grid)
   }
 
+  ** Value to encode for a grid.  For the xeto formats a one row grid
+  ** with no grid meta is just its dict, not the grid wire envelope.
+  Obj gridToVal(Grid grid)
+  {
+    isXetoIO && grid.size == 1 && grid.meta.isEmpty ? grid.first : grid
+  }
+
   ** Reader/writer options: the jsonV3 dialect rides the hayson codec
   private Dict ioOpts() { name == "jsonV3" ? v3Opts : Etc.dict0 }
 
