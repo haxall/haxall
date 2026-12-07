@@ -651,7 +651,7 @@ class RdfTest : AbstractXetoTest
     secondName := equip.index("\"second\"^^xsd:string")
     verify(firstName != null && secondName != null && firstName < secondName, equip)
     verify(first.contains("rdfs:comment \"Line one\\nLine \\\"two\\\" \\\\ dollar \$\"@en"), first)
-    verify(first.contains("sh:zeroOrMorePath <http://xeto.dev/rdf/tag#related>"), first)
+    verifyFalse(first.contains("sh:zeroOrMorePath <http://xeto.dev/rdf/tag#related>"), first)
     verify(first.contains("rdfs:subPropertyOf temp:Asset.height ;"), first)
     verify(first.contains("temp:Equip.tracked\n  a sys:Marker ;\n  rdfs:subPropertyOf temp:Asset.tracked ;"), first)
     verify(first.contains("rdfs:subClassOf temp:Named, temp:Located ;"), first)
@@ -752,18 +752,6 @@ class RdfTest : AbstractXetoTest
 
   Void testClosureDiagnosticsFailClosed()
   {
-    try
-    {
-      export(Str<|Point : Dict
-                   Equip : Dict { points: Query { point: Point } }|>)
-      fail("Expected required query body member to fail closed")
-    }
-    catch (UnsupportedErr err)
-    {
-      verify(err.msg.contains("RDF query body mapping not supported for member"), err.msg)
-      verify(err.msg.endsWith("::Equip.points.point"), err.msg)
-    }
-
     try
     {
       export(Str<|Node : Dict { parent: Ref<of:This> }|>)
@@ -1248,20 +1236,10 @@ class RdfTest : AbstractXetoTest
              @equip1: Equip {}
              @point1: Point { equipRef: @equip1 }|>)
 
-    points := propertyShape(rdf, "[ sh:oneOrMorePath [ sh:inversePath <http://xeto.dev/rdf/tag#equipRef> ] ]")
-    verifyFalse(points.contains("sh:class"), points)
-    verifyFalse(points.contains("sh:minCount"), points)
-    verifyFalse(points.contains("sh:maxCount"), points)
-
-    equips := propertyShape(rdf, "[ sh:oneOrMorePath <http://xeto.dev/rdf/tag#equipRef> ]")
-    verifyFalse(equips.contains("sh:class"), equips)
-    verifyFalse(equips.contains("sh:minCount"), equips)
-    verifyFalse(equips.contains("sh:maxCount"), equips)
-
-    plain := propertyShape(rdf, "Equip.plain")
-    verifyFalse(plain.contains("sh:class"), plain)
-    verifyFalse(plain.contains("sh:minCount"), plain)
-    verifyFalse(plain.contains("sh:maxCount"), plain)
+    verifyFalse(rdf.contains("sh:oneOrMorePath"), rdf)
+    verifyFalse(rdf.contains("sh:inversePath"), rdf)
+    verifyFalse(rdf.contains("sh:path temp:Equip.plain"), rdf)
+    verify(propertyShape(rdf, "Point.equipRef").contains("sh:minCount 1"))
 
     point := instanceBlock(rdf, "point1")
     verify(point.contains("<http://xeto.dev/rdf/tag#equipRef> temp:equip1 ;"), point)
@@ -1272,10 +1250,10 @@ class RdfTest : AbstractXetoTest
 
   Void testQueryPathValidation()
   {
-    verifyUnsupportedFragments(
-      Str<|Point : Dict
-           Holder : Dict { values: Query { point: Point? } }|>,
-      ["RDF query body mapping not supported for member", "point"])
+    body := export(Str<|Point : Dict
+                        Holder : Dict { values: Query { point: Point? } }|>)
+    verify(body.contains("temp:Holder.values\n  a rdf:Property"), body)
+    verifyFalse(body.contains("sh:targetClass temp:Holder"), body)
 
     verifyUnsupportedFragments(
       Str<|Point : Dict
@@ -1314,8 +1292,7 @@ class RdfTest : AbstractXetoTest
                points: Query<of:Point, inverse:"Point.equipRef">
              }
              Point : Dict { equipRef: Ref<of:Equip, maybe> }|>)
-    direct := propertyShape(rdf, "[ sh:inversePath <http://xeto.dev/rdf/tag#equipRef> ]")
-    verifyFalse(direct.contains("sh:class"), direct)
+    verifyFalse(rdf.contains("sh:inversePath"), rdf)
   }
 
   Void testUnsupportedListItemTypesFailClosed()
@@ -1411,9 +1388,8 @@ class RdfTest : AbstractXetoTest
   private Str propertyShape(Str rdf, Str property)
   {
     field := property.split('.').last
-    path := property.startsWith("[") ? property :
-      (field == "plain" ? "temp:$property" : "<http://xeto.dev/rdf/tag#$field>")
-    if (!property.startsWith("[")) rdf = resourceBlock(rdf, "temp:" + property.split('.').first + "-fields a sh:NodeShape ;")
+    path := "<http://xeto.dev/rdf/tag#$field>"
+    rdf = resourceBlock(rdf, "temp:" + property.split('.').first + "-fields a sh:NodeShape ;")
     start := rdf.index("sh:path $path ;")
     if (start == null) throw Err("Missing property shape for ${property}")
     close := "  ] ;"

@@ -179,7 +179,7 @@ class RdfExporter : Exporter
       {
         instanceSlot(type, s.name, ns.libs) ?: s
       }
-      props := slots.findAll |Spec s->Bool| { !s.type.isMarker }
+      props := slots.findAll |Spec s->Bool| { !s.type.isMarker && hasFieldConstraint(s) }
       markers := slots.findAll |Spec s->Bool| { s.type.isMarker }
       typeConstraints(type, props, markers)
       globalNames := Str:Bool[:]
@@ -201,7 +201,7 @@ class RdfExporter : Exporter
           w("  sh:property [ sh:path $path ; sh:maxCount 0 ] ; ").w(absentFieldEvidence("hasMarker", tag))
             .w(" ; ").w(absentFieldEvidence("emptyMultiRef", tag)).w(" ;").nl
         }
-        else if (declarations.first?.isGlobal == true)
+        else if (declarations.first?.isGlobal == true && hasFieldConstraint(declarations.first))
           mixinGlobalConstraint(type, declarations.first)
       }
       endFieldShape
@@ -327,7 +327,7 @@ class RdfExporter : Exporter
     x.slots.each |s|
     {
       if (s.type.isMarker) markers.add(s)
-      else props.add(s)
+      else if (hasFieldConstraint(s)) props.add(s)
     }
     hasShape := !x.isEnum &&
                 ((x.isCompound && x.isOr) || !props.isEmpty || markers.any |s| { !s.isMaybe })
@@ -464,19 +464,25 @@ class RdfExporter : Exporter
     globals := Spec[,]
     contributions.each |contribution|
     {
-      globals.addAll(contribution.globalsOwn.list)
+      globals.addAll(contribution.globalsOwn.list.findAll |s| { hasFieldConstraint(s) })
       contribution.slotsOwn.each |slot|
       {
         if (slot.type.isMarker) markers.add(slot)
-        else props.add(slot)
+        else if (hasFieldConstraint(slot)) props.add(slot)
       }
+    }
+
+    if (!markers.isEmpty)
+    {
+      qname(target.qname).nl
+      markers.each |slot| { hasMarker(slot) }
+      w(".").nl
     }
 
     if (!props.isEmpty || !globals.isEmpty || markers.any |slot| { !slot.isMaybe })
     {
       qname(target.qname).nl
       w("  a sh:NodeShape ;").nl
-      markers.each |slot| { hasMarker(slot) }
       w("  sh:targetClass ").qname(target.qname).w(" ;").nl
       lookupFieldShape(target)
       fieldConstraints(target, props, markers)
@@ -563,13 +569,6 @@ class RdfExporter : Exporter
     if (type.isComp)
       throw UnsupportedErr("RDF runtime component mapping not supported for ${slot.qname} of ${type.qname}")
 
-    if (slot.isQuery)
-    {
-      member := slot.slots.list.first
-      if (member != null)
-        throw UnsupportedErr("RDF query body mapping not supported for member ${member.qname}")
-    }
-
     // A lookup record carries its id in its IRI. A nested Dict carries it on the blank node.
     if (slot.name == "id" && type.isRef)
     {
@@ -598,13 +597,7 @@ class RdfExporter : Exporter
     datatype := isLiteral ? scalarDatatype(type) : null
     if (datatype == "xsd:string" && slot.isMaybe && !slot.isGlobal)
       w("  ").w(absentFieldEvidence("hasMarker", tagIri(slot.name))).w(" ;").nl
-    if (slot.isQuery)
-    {
-      // `of` filters query results; it is not a constraint on every reached record.
-      hasMinCount = false
-      hasMaxCount = false
-    }
-    else if (type.qname == "sys::Unit")
+    if (type.qname == "sys::Unit")
     {
       sh["class"] = "qudt:Unit"
     }
@@ -699,10 +692,7 @@ class RdfExporter : Exporter
     if (inlineChoice)
       w("  sh:or ( [ sh:nodeKind sh:BlankNode ; ").w(requestedChoiceConstraint(owner, slot)).w(" ] [ sh:nodeKind sh:IRI ; ")
     w("  sh:property [").nl
-    w("    sh:path ")
-    if (slot.isQuery) queryPath(slot)
-    else w(path)
-    w(" ;").nl
+    w("    sh:path ").w(path).w(" ;").nl
     sh.each |v, n| { w("    sh:").w(n).w(" ").w(v).w(" ;").nl }
     if ((type.isRef || type.isMultiRef) && slot.name != "spec" && sh["class"] != "sys:Entity")
       w("    sh:class sys:Entity ;").nl
@@ -728,11 +718,10 @@ class RdfExporter : Exporter
     w(inlineChoice ? "  ] ; ] ) ;" : "  ] ;").nl
   }
 
-  ** Write the computed SHACL property path for a query slot. Query metadata
-  ** is resolved in the library that owns the declaration, which matters for
-  ** slots contributed to another library's type by a mixin.
-  private Void queryPath(Spec query)
+  ** Query metadata is checked at export even though the slot has no field constraint.
+  private Bool hasFieldConstraint(Spec query)
   {
+    if (!query.isQuery) return true
     viaVal := query.meta["via"]
     inverseVal := query.meta["inverse"]
     if (viaVal != null && inverseVal != null)
@@ -742,8 +731,7 @@ class RdfExporter : Exporter
     {
       via := viaVal as Str
         ?: throw UnsupportedErr("Invalid via metadata for ${query.qname}: ${viaVal.typeof}")
-      writeViaPath(query, via, false)
-      return
+      validateQueryPath(query, via, true)
     }
 
     if (inverseVal != null)
@@ -761,39 +749,10 @@ class RdfExporter : Exporter
           throw UnsupportedErr("Invalid via metadata for ${inverseQuery.qname}: ${inverseViaVal.typeof}")
         if (inverseVia == null)
           throw UnsupportedErr("Inverse query ${query.qname} must reference a via query: ${inverseQname}")
-        writeViaPath(inverseQuery, inverseVia, true)
+        validateQueryPath(inverseQuery, inverseVia, true)
       }
-      else
-      {
-        writeViaPath(query, inverseQname, true)
-      }
-      return
     }
-
-    // A plain query is still computed and has no cardinality, but its RDF
-    // predicate is the ordinary declared slot property.
-    qname(query.qname)
-  }
-
-  private Void writeViaPath(Spec query, Str source, Bool inverse)
-  {
-    validateQueryPath(query, source, true)
-
-    quantifier := ""
-    if (source.endsWith("+") || source.endsWith("*"))
-    {
-      quantifier = source[-1].toChar
-      source = source[0..-2]
-    }
-
-    name := source.split('.').last.split(':').last
-    if (!quantifier.isEmpty)
-      w(quantifier == "+" ? "[ sh:oneOrMorePath " : "[ sh:zeroOrMorePath ")
-    if (inverse) w("[ sh:inversePath ")
-    if (name == "spec") qname("sys::spec")
-    else w("<").w(tagIri(name)).w(">")
-    if (inverse) w(" ]")
-    if (!quantifier.isEmpty) w(" ]")
+    return false
   }
 
   private Void validateQueryPath(Spec query, Str source, Bool allowQuantifier)
