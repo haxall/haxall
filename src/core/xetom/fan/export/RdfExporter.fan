@@ -45,7 +45,7 @@ class RdfExporter : Exporter
 
   internal static const Str rdfNamespace := "http://xeto.dev/rdf#"
 
-  private static const Str:Str vocabularyNamespaces := [
+  internal static const Str:Str vocabularyNamespaces := [
     "xetoRdf":rdfNamespace,
     "owl":"http://www.w3.org/2002/07/owl#",
     "rdf":"http://www.w3.org/1999/02/22-rdf-syntax-ns#",

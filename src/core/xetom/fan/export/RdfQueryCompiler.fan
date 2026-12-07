@@ -128,12 +128,29 @@ class RdfQueryCompiler
         case RdfSugarValueKind.integer:
           structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:or ( [ sh:datatype <http://www.w3.org/2001/XMLSchema#integer> ] [ sh:datatype <http://www.w3.org/2001/XMLSchema#double> ] ) ; sh:minInclusive $constraint.value ; sh:maxInclusive $constraint.value ] ; sh:qualifiedMinCount 1 ]")
         case RdfSugarValueKind.number:
-          bound := "\"$constraint.value\"^^<http://www.w3.org/2001/XMLSchema#double>"
-          structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:datatype <http://www.w3.org/2001/XMLSchema#double> ; sh:minInclusive $bound ; sh:maxInclusive $bound ] ; sh:qualifiedMinCount 1 ]")
+          structural.add(exactNumberShape(path, constraint.value.toStr))
+        case RdfSugarValueKind.quantity:
+          quantity := (RdfQuantityInvariant)constraint.value
+          unit := RdfQuerySparqlCompiler.iriToken(quantity.unitIri)
+          name := ""
+          if (quantity.unitName != null)
+          {
+            literal := RdfExporter.stringLiteral(quantity.unitName)
+            name = " ; sh:property [ sh:path <http://xeto.dev/rdf#unitName> ; sh:qualifiedValueShape [ sh:in ( $literal ${literal}^^<http://www.w3.org/2001/XMLSchema#string> ) ] ; sh:qualifiedMinCount 1 ]"
+          }
+          numeric := exactNumberShape("<http://qudt.org/schema/qudt/numericValue>", quantity.magnitude.toStr)
+          structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:property [ sh:path <http://qudt.org/schema/qudt/unit> ; sh:hasValue $unit ]$name ; $numeric ] ; sh:qualifiedMinCount 1 ]")
         default: throw UnsupportedErr("Unsupported sugar value kind")
       }
     }
     return "sh:or ( [ $nominal ] [ " + structural.join(" ; ") + " ] )"
+  }
+
+  private static Str exactNumberShape(Str path, Str magnitude)
+  {
+    datatype := "<http://www.w3.org/2001/XMLSchema#double>"
+    bound := "\"${magnitude}\"^^$datatype"
+    return "sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:datatype $datatype ; sh:minInclusive $bound ; sh:maxInclusive $bound ] ; sh:qualifiedMinCount 1 ]"
   }
 
   internal static Str storedPresence(Str path, Str[] choiceOwnerTerms, Str[] storedOwnerTerms)
@@ -221,14 +238,19 @@ class RdfQueryCompiler
           case "sys::Bool": kind = RdfSugarValueKind.boolean
           case "sys::Int": kind = RdfSugarValueKind.integer
           case "sys::Number": kind = RdfSugarValueKind.number
-          default: throw UnsupportedErr("${slot.qname}: sugar invariant requires Str, Bool, Int, or finite unitless Number")
+          default: throw UnsupportedErr("${slot.qname}: sugar invariant requires Str, Bool, Int, or finite Number")
         }
       }
       if (kind == RdfSugarValueKind.number)
       {
         number := value as Number
-        if (number == null || number.unit != null || number.isSpecial)
-          throw UnsupportedErr("${slot.qname}: sugar invariant requires a finite unitless Number")
+        if (number == null || number.isSpecial)
+          throw UnsupportedErr("${slot.qname}: sugar invariant requires a finite Number")
+        if (number.unit != null)
+        {
+          kind = RdfSugarValueKind.quantity
+          value = RdfQuantityInvariant(number.toFloat, number.unit)
+        }
       }
       owners := Str[,]
       stored := Str[,]
@@ -449,7 +471,24 @@ const class RdfSugarConstraint
   const Obj? value
 }
 
-enum class RdfSugarValueKind { presence, string, enumKey, boolean, integer, number }
+enum class RdfSugarValueKind { presence, string, enumKey, boolean, integer, number, quantity }
+
+internal const class RdfQuantityInvariant
+{
+  new make(Float magnitude, Unit unit)
+  {
+    this.magnitude = magnitude
+    mappings := RdfQudtMap.load
+    term := mappings.unit(unit)
+    parts := term.split(':')
+    unitIri = RdfExporter.vocabularyNamespaces.getChecked(parts.first) + parts.last
+    unitName = mappings.ambiguousUnitNames.containsKey(term) ? unit.name : null
+  }
+
+  const Float magnitude
+  const Str unitIri
+  const Str? unitName
+}
 
 ** The tag's RDF properties and the number of steps are independent choices.
 const class RdfReferenceTraversal
@@ -553,7 +592,13 @@ internal class RdfQuerySparqlCompiler
             predicates.add("$stored FILTER(sameTerm($value, ${key}^^$datatype) || $value = $key) }")
           case RdfSugarValueKind.boolean: predicates.add("$stored FILTER($value = $constraint.value) }")
           case RdfSugarValueKind.integer: predicates.add("$stored FILTER(datatype($value) IN (<http://www.w3.org/2001/XMLSchema#integer>, <http://www.w3.org/2001/XMLSchema#double>) && $value = $constraint.value) }")
-          case RdfSugarValueKind.number: predicates.add("$stored FILTER(datatype($value) = <http://www.w3.org/2001/XMLSchema#double> && $value = $constraint.value) }")
+          case RdfSugarValueKind.number: predicates.add("$stored " + doubleFilter(value, constraint.value.toStr) + " }")
+          case RdfSugarValueKind.quantity:
+            quantity := (RdfQuantityInvariant)constraint.value
+            unit := iriToken(quantity.unitIri)
+            name := quantity.unitName == null ? "" : " $value <http://xeto.dev/rdf#unitName> ?unitName$index . FILTER(?unitName$index = ${RdfExporter.stringLiteral(quantity.unitName)})"
+            numeric := "?magnitude$index"
+            predicates.add("$stored $value <http://qudt.org/schema/qudt/unit> $unit ; <http://qudt.org/schema/qudt/numericValue> $numeric .$name " + doubleFilter(numeric, quantity.magnitude.toStr) + " }")
           default: throw UnsupportedErr("Unsupported sugar constraint: $constraint.kind")
         }
       }
@@ -561,6 +606,12 @@ internal class RdfQuerySparqlCompiler
       out.add("  FILTER($nominal || ($structural))\n")
     }
     return out.toStr
+  }
+
+  private static Str doubleFilter(Str variable, Str magnitude)
+  {
+    datatype := "<http://www.w3.org/2001/XMLSchema#double>"
+    return "FILTER(datatype($variable) = $datatype && $variable = \"$magnitude\"^^$datatype)"
   }
 
   private Str directionPrefix()
