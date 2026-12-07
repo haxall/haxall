@@ -96,7 +96,7 @@ class RdfQueryCompiler
     traversal := RdfReferenceTraversal(tag, propertyIri, repetition, direction, step)
     sugar := target.isSugar ? resolveSugar(target) : null
     return RdfQueryPlan(query.qname, target, traversal, classes.keys.sort,
-      iri("sys::Entity"), iri("sys::spec"), RdfExporter.rdfNamespace + "hasMarker", sugar)
+      iri("sys::Entity"), RdfExporter.rdfNamespace + "hasMarker", sugar)
   }
 
   ** SHACL Core fitting predicate; this does not validate the target's fields.
@@ -106,12 +106,7 @@ class RdfQueryCompiler
     nominal := fittingClasses(classes)
     if (!target.isSugar) return nominal
     sugar := resolveSugar(target)
-    entityIri := iri("sys::Entity")
-    entity := RdfQuerySparqlCompiler.iriToken(entityIri)
-    anchors := sugar.anchorClassIris
-    structural := [anchors.contains(entityIri)
-      ? declaredTypeShape(anchors.map |id->Str| { RdfQuerySparqlCompiler.iriToken(id) }, entity)
-      : fittingClasses(anchors)]
+    structural := [fittingClasses(sugar.anchorClassIris)]
     sugar.constraints.each |constraint|
     {
       path := RdfQuerySparqlCompiler.iriToken(constraint.storedTagIri)
@@ -119,7 +114,8 @@ class RdfQueryCompiler
       {
         case RdfSugarValueKind.presence:
           owners := constraint.choiceOwnerIris.map |id->Str| { RdfQuerySparqlCompiler.iriToken(id) }
-          structural.add(storedPresence(path, owners, entity))
+          stored := constraint.storedOwnerIris.map |id->Str| { RdfQuerySparqlCompiler.iriToken(id) }
+          structural.add(storedPresence(path, owners, stored))
         case RdfSugarValueKind.string:
           literal := RdfExporter.stringLiteral(constraint.value)
           structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:in ( $literal ${literal}^^<http://www.w3.org/2001/XMLSchema#string> ) ] ; sh:qualifiedMinCount 1 ]")
@@ -140,29 +136,27 @@ class RdfQueryCompiler
     return "sh:or ( [ $nominal ] [ " + structural.join(" ; ") + " ] )"
   }
 
-  private static Str declaredTypeShape(Str[] classTerms, Str entityTerm)
+  internal static Str storedPresence(Str path, Str[] choiceOwnerTerms, Str[] storedOwnerTerms)
   {
-    types := classTerms.exclude |term| { term == entityTerm }.join(" ")
-    ordinary := "sh:property [ sh:path rdf:type ; sh:qualifiedValueShape [ sh:in ( $types ) ] ; sh:qualifiedMinCount 1 ]"
-    if (!classTerms.contains(entityTerm)) return ordinary
-    // The Entity assertion alone identifies a lookup record. On an inline
-    // Dict it is the actual type, including when inferred from its slot.
-    entity := "sh:property [ sh:path sys:spec ; sh:hasValue sys:Entity ]"
-    inline := "sh:nodeKind sh:BlankNode ; sh:property [ sh:path rdf:type ; sh:hasValue sys:Entity ]"
-    return "sh:or ( [ $ordinary ] [ $entity ] [ $inline ] )"
-  }
-
-  internal static Str storedPresence(Str path, Str[] choiceOwnerTerms, Str entityTerm)
-  {
-    guard := choiceOwnerTerms.isEmpty ? "" : " ; sh:not [ " + declaredTypeShape(choiceOwnerTerms, entityTerm) + " ]"
+    owners := choiceOwnerTerms.join(" ")
+    computed := "sh:not [ sh:property [ sh:path rdf:type ; sh:qualifiedValueShape [ sh:in ( $owners ) ] ; sh:qualifiedMinCount 1 ] ]"
+    guard := owners.isEmpty ? "" : " ; " + computed
+    if (!owners.isEmpty && !storedOwnerTerms.isEmpty)
+    {
+      terms := storedOwnerTerms.join(" ")
+      guard = " ; sh:or ( [ $computed ] [ sh:property [ sh:path rdf:type ; sh:qualifiedValueShape [ sh:in ( $terms ) ] ; sh:qualifiedMinCount 1 ] ] )"
+    }
     evidence := RdfQuerySparqlCompiler.iriToken(RdfExporter.rdfNamespace + "hasMarker")
     empty := RdfQuerySparqlCompiler.iriToken(RdfExporter.rdfNamespace + "emptyMultiRef")
     return "sh:or ( [ sh:property [ sh:path $path ; sh:minCount 1 ]$guard ] [ sh:property [ sh:path [ sh:alternativePath ( $evidence $empty ) ] ; sh:hasValue $path ] ] )"
   }
 
-  internal static Spec[] choiceOwners(Namespace ns, Spec[] candidates, Lib[] libs, Str name, Spec? explicitTargetAnchor := null)
+  internal static Spec[] choiceOwners(Namespace ns, Spec[] candidates, Lib[] libs, Str name, Bool checksLookupRecords, Spec? explicitTargetAnchor := null)
   {
-    return candidates.findAll |s|
+    // A lookup record inside any anchor also carries the RDF Entity type.
+    entity := ns.spec("sys::Entity")
+    owners := checksLookupRecords && !candidates.contains(entity) ? candidates.dup.add(entity) : candidates
+    return owners.findAll |s|
     {
       declarations := RdfExporter.instanceSlotDeclarations(s, name, libs)
       if (declarations.isEmpty)
@@ -173,10 +167,25 @@ class RdfQueryCompiler
       }
       // Any number of ordinary globals give the same answer: this tag is stored.
       if (declarations.all |slot| { slot.isGlobal && !slot.type.isChoice }) return false
+      if (s == entity && !candidates.contains(entity) && declarations.size > 1 &&
+          declarations.all |slot| { slot.isGlobal } &&
+          candidates.all |type| { RdfExporter.instanceSlotDeclarations(type, name, libs).any |slot| { !slot.isGlobal } })
+        return false
       // A record with competing Choice globals already fails export. An
       // unrelated declaration cannot supply a stored value for this selector.
-      if (declarations.size > 1 && explicitTargetAnchor != null && !s.isa(explicitTargetAnchor)) return false
+      if (declarations.size > 1 && s != entity && explicitTargetAnchor != null && !s.isa(explicitTargetAnchor)) return false
       return RdfExporter.uniqueInstanceSlot(s, name, declarations)?.isChoice == true
+    }
+  }
+
+  internal static Spec[] concreteStoredOwners(Namespace ns, Lib[] libs, Str name)
+  {
+    entity := RdfExporter.instanceSlotDeclarations(ns.spec("sys::Entity"), name, libs)
+    if (entity.size != 1 || !entity.first.isGlobal || !entity.first.isChoice) return Spec[,]
+    return recordDefinitions(libs).findAll |s|
+    {
+      slots := RdfExporter.instanceSlotDeclarations(s, name, libs)
+      return slots.size == 1 && !slots.first.isGlobal && !slots.first.isChoice
     }
   }
 
@@ -222,9 +231,13 @@ class RdfQueryCompiler
           throw UnsupportedErr("${slot.qname}: sugar invariant requires a finite unitless Number")
       }
       owners := Str[,]
+      stored := Str[,]
       if (kind == RdfSugarValueKind.presence)
-        owners = choiceOwners(ns, candidates, libraries.vals, name).map |s->Str| { iri(s.qname) }.sort
-      constraints.add(RdfSugarConstraint(RdfExporter.tagIri(name), kind, value, enumIri, owners))
+      {
+        owners = choiceOwners(ns, candidates, libraries.vals, name, true).map |s->Str| { iri(s.qname) }.sort
+        stored = concreteStoredOwners(ns, libraries.vals, name).map |s->Str| { iri(s.qname) }.sort
+      }
+      constraints.add(RdfSugarConstraint(RdfExporter.tagIri(name), kind, value, enumIri, owners, stored))
     }
     return RdfSugarMatch(anchors.sort, constraints)
   }
@@ -295,7 +308,7 @@ class RdfQueryCompiler
       throw UnsupportedErr("Query requirement must be a record type: $target.qname")
     classes := recordDefinitions(libraries.vals).findAll |s| { s.fits(target) }.map |s->Str| { iri(s.qname) }
     return RdfQueryPlan(original.querySlot, target, original.traversal, classes,
-      original.recordClassIri, original.specPredicateIri, original.markerPredicateIri,
+      original.recordClassIri, original.markerPredicateIri,
       target.isSugar ? resolveSugar(target) : null)
   }
 
@@ -382,7 +395,7 @@ const class RdfQueryBodyValidationArtifacts
 const class RdfQueryPlan
 {
   internal new make(Str querySlot, Spec resultType, RdfReferenceTraversal traversal,
-                    Str[] resultClassIris, Str recordClassIri, Str specPredicateIri,
+                    Str[] resultClassIris, Str recordClassIri,
                     Str markerPredicateIri, RdfSugarMatch? sugar := null)
   {
     this.querySlot = querySlot
@@ -390,7 +403,6 @@ const class RdfQueryPlan
     this.traversal = traversal
     this.resultClassIris = resultClassIris.toImmutable
     this.recordClassIri = recordClassIri
-    this.specPredicateIri = specPredicateIri
     this.markerPredicateIri = markerPredicateIri
     this.sugar = sugar
   }
@@ -400,7 +412,6 @@ const class RdfQueryPlan
   const RdfReferenceTraversal traversal
   const Str[] resultClassIris
   const Str recordClassIri
-  const Str specPredicateIri
   ** Record-existence class used by plans compiled before the name changed.
   @Deprecated Str entityClassIri() { recordClassIri }
   const Str markerPredicateIri
@@ -421,15 +432,17 @@ const class RdfSugarMatch
 
 const class RdfSugarConstraint
 {
-  internal new make(Str storedTagIri, RdfSugarValueKind kind, Obj? value, Str? enumIri, Str[] choiceOwnerIris)
+  internal new make(Str storedTagIri, RdfSugarValueKind kind, Obj? value, Str? enumIri, Str[] choiceOwnerIris, Str[] storedOwnerIris)
   {
     this.choiceOwnerIris = choiceOwnerIris.toImmutable
+    this.storedOwnerIris = storedOwnerIris.toImmutable
     this.storedTagIri = storedTagIri
     this.kind = kind
     this.enumIri = enumIri
     this.value = value
   }
   const Str[] choiceOwnerIris
+  const Str[] storedOwnerIris
   const Str storedTagIri
   const Str? enumIri
   const RdfSugarValueKind kind
@@ -513,7 +526,7 @@ internal class RdfQuerySparqlCompiler
   internal Str renderResultMatch(Str resultVar := "?result")
   {
     out := StrBuf()
-    nominal := typeMatch(plan.resultClassIris, resultVar, plan.resultType.qname != "sys::Entity")
+    nominal := typeMatch(plan.resultClassIris, resultVar)
     sugar := plan.sugar
     if (sugar == null) out.add("  FILTER($nominal)\n")
     else
@@ -530,6 +543,8 @@ internal class RdfQuerySparqlCompiler
             empty := iriToken(RdfExporter.rdfNamespace + "emptyMultiRef")
             owners := constraint.choiceOwnerIris
             guard := owners.isEmpty ? "" : " FILTER(!" + typeMatch(owners, resultVar) + ")"
+            if (!owners.isEmpty && !constraint.storedOwnerIris.isEmpty)
+              guard = " FILTER(!" + typeMatch(owners, resultVar) + " || " + typeMatch(constraint.storedOwnerIris, resultVar) + ")"
             predicates.add("($stored$guard } || EXISTS { $resultVar (${iriToken(plan.markerPredicateIri)}|$empty) $property . })")
           case RdfSugarValueKind.string: predicates.add("$stored FILTER($value = ${RdfExporter.stringLiteral(constraint.value)}) }")
           case RdfSugarValueKind.enumKey:
@@ -558,13 +573,10 @@ internal class RdfQuerySparqlCompiler
     }
   }
 
-  private Str typeMatch(Str[] classes, Str resultVar, Bool checkDeclared := true)
+  private Str typeMatch(Str[] classes, Str resultVar)
   {
     values := classes.map |id->Str| { iriToken(id) }.join(" ")
-    guard := checkDeclared && classes.contains(plan.recordClassIri)
-      ? " FILTER(?resultType != ${iriToken(plan.recordClassIri)} || EXISTS { $resultVar ${iriToken(plan.specPredicateIri)} ?resultType })"
-      : ""
-    return "EXISTS { $resultVar a ?resultType . VALUES ?resultType { $values }$guard }"
+    return "EXISTS { $resultVar a ?resultType . VALUES ?resultType { $values } }"
   }
 
   private Str repetitionSuffix(RdfQueryRepetition repetition)
