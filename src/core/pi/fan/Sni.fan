@@ -309,12 +309,18 @@ const class Sni
     return provider
   }
 
-  ** Query parameters parsed as key-value map.
-  ** Returns empty map if no params.
+  ** Query parameters parsed as key-value map, with each value as it
+  ** is written in the uri: escaped, or a "$key" spill placeholder.
+  ** Use [get] for a value.  Returns empty map if no params.
   const Str:Str params
 
-  ** Get a single param value by name, or null if not present.
-  @Operator Str? get(Str name) { params[name] }
+  ** Get a single param value by name, or null if not present.  The
+  ** value is unescaped; a spilled param is its "$key" placeholder.
+  @Operator Str? get(Str name)
+  {
+    s := params[name]
+    return s == null || isSpill(name) ? s : unescape(s)
+  }
 
   ** Get the "view" parameter
   Str? view() { get("view") }
@@ -327,7 +333,7 @@ const class Sni
   {
     s := params["sel"]
     if (s == null) return null
-    if (s.startsWith("\$")) return spill("sel") as Ref[]
+    if (isSpill("sel")) return spill("sel") as Ref[]
     acc := Ref[,]
     s.split(',').each |x| { acc.add(Ref(x)) }
     return acc
@@ -450,10 +456,14 @@ const class Sni
     return rebuild(tail, that.params.isEmpty ? params : params.dup.setAll(that.params), isDir, that.frag ?: frag)
   }
 
-  ** Return new Sni with the given param set.
-  ** If val is null, the param is removed.
-  ** Returns this if unchanged.  A value the param spilled is removed.
-  Sni set(Str name, Str? val)
+  ** Return new Sni with the given param set.  The value is escaped,
+  ** so it may have any character.  If val is null, the param is
+  ** removed.  Returns this if unchanged.  A value the param spilled
+  ** is removed.
+  Sni set(Str name, Str? val) { setRaw(name, val == null ? null : escape(val)) }
+
+  ** Set a param to its text in the uri
+  private Sni setRaw(Str name, Str? val)
   {
     cur := params[name]
     if (cur == val) return this
@@ -464,13 +474,12 @@ const class Sni
     return cur != null && cur.startsWith("\$") ? sni.replaceSpills(Etc.dictRemove(spills, cur[1..-1])) : sni
   }
 
+  ** Is the param a "$key" spill placeholder
+  Bool isSpill(Str name) { params[name]?.startsWith("\$") ?: false }
+
   ** Value of a param that was spilled, or null if the param is not
   ** spilled or its value is not available (string-only reparse)
-  Obj? spill(Str name)
-  {
-    s := params[name]
-    return s != null && s.startsWith("\$") ? spills[s[1..-1]] : null
-  }
+  Obj? spill(Str name) { isSpill(name) ? spills[params[name][1..-1]] : null }
 
   ** Return new Sni with the param set to a "$key" placeholder and
   ** the value in [spills]
@@ -478,7 +487,21 @@ const class Sni
   {
     sni := set(name, null)
     key := spillKey(sni.spills)
-    return sni.set(name, "\$$key").replaceSpills(Etc.dictSet(sni.spills, key, val.toImmutable))
+    return sni.setRaw(name, "\$$key").replaceSpills(Etc.dictSet(sni.spills, key, val.toImmutable))
+  }
+
+  ** Escape the characters that end a param value or start a spill
+  private static Str escape(Str s)
+  {
+    if (!s.any |c| { c == '%' || c == '&' || c == '#' || c == '\$' }) return s
+    return s.replace("%", "%25").replace("&", "%26").replace("#", "%23").replace("\$", "%24")
+  }
+
+  ** Reverse of `escape`
+  private static Str unescape(Str s)
+  {
+    if (!s.contains("%")) return s
+    return s.replace("%26", "&").replace("%23", "#").replace("%24", "\$").replace("%25", "%")
   }
 
   ** Set view name
