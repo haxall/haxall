@@ -1642,6 +1642,11 @@ class RdfExporter : Exporter
 
   private Void instanceMembers(Dict instance, Spec spec, Str indent, Bool lookup)
   {
+    if (instance.has("of") && instanceDeclaredSlot(spec, "of") == null && spec.member("of", false) == null)
+    {
+      owner := instance["id"] ?: lookupRecordId
+      throw ArgErr("record @$owner of type ${spec.qname} stores undeclared field 'of'")
+    }
     // Preserve the stored value, not an inferred type or ancestor.
     storedSpec := instance["spec"]
     if (storedSpec != null) instanceMember("sys:spec", ns.spec("sys::Obj"), storedSpec, indent)
