@@ -383,7 +383,7 @@ internal class RemoteLoginCmd : RepoRemoteCmd
     out.printLine("Examples:")
     out.printLine("  xeto remote-login            // configure token for default repo")
     out.printLine("  xeto remote-login -r acme    // configure token for repo named 'acme'")
-    out.printLine("  xeto remote-login -t github  // configure default token use for all github repos")
+    out.printLine("  xeto remote-login -t github  // configure default token to use for all github repos")
     return 1
   }
 
@@ -427,7 +427,7 @@ internal class RemoteLogoutCmd : RepoRemoteCmd
     out.printLine("Examples:")
     out.printLine("  xeto remote-logout            // remove token for default repo")
     out.printLine("  xeto remote-logout -r acme    // remove token for repo named 'acme'")
-    out.printLine("  xeto remote-logout -t github  // remove default token use for all github repos")
+    out.printLine("  xeto remote-logout -t github  // remove default token to use for all github repos")
     return 1
   }
 
