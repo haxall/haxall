@@ -836,7 +836,7 @@ abstract class ApiTest : HxTest
     verifyEq(proj.dir.plus(`escape.txt`).exists, false)
 
     // op user without fileAccess grants cannot write
-    verifyUploadErr(webUpload(`file/io/denied/`, "x", "POST", "a.txt", a))
+    verifyUploadDenied(webUpload(`file/io/denied/`, "x", "POST", "a.txt", a))
     verifyEq(io.plus(`denied/a.txt`).exists, false)
     verifyEq(proj.dir.plus(`io/denied/a.txt`).exists, false)
 
@@ -857,13 +857,13 @@ abstract class ApiTest : HxTest
     verifyEq(proj.db.file.get(rec.id).withIn |in| { in.readAllStr }, "updated")
 
     // op user cannot commit the rec
-    verifyUploadErr(webUpload(`file/rec/`, "x", "POST", "opRec.txt", a))
+    verifyUploadDenied(webUpload(`file/rec/`, "x", "POST", "opRec.txt", a))
     verifyNull(proj.db.read(Filter.eq("dis", "opRec.txt"), false))
 
     // admin restricted by fileAccess can commit the rec but not write
     // its file; the rec must not be left behind
     dave := addUser("dave", "d-secret", ["userRole":"admin", "fileAccessReadOnly":[`/io/`]])
-    verifyUploadErr(webUpload(`file/rec/`, "x", "POST", "orphan.txt", authOk("dave", "d-secret")))
+    verifyUploadDenied(webUpload(`file/rec/`, "x", "POST", "orphan.txt", authOk("dave", "d-secret")))
     verifyNull(proj.db.read(Filter.eq("dis", "orphan.txt"), false))
     commit(readById(dave.id), null, Diff.remove)
   }
@@ -890,6 +890,14 @@ abstract class ApiTest : HxTest
 
     // empty route name is 404
     verifyEq(webCode(`ext/`), 404)
+  }
+
+  ** A refused upload is a v4 PermissionErr grid or a v5 403
+  private Void verifyUploadDenied(Obj?[] res)
+  {
+    body := res[1].toStr
+    if (version === ApiVersion.v4) verify(res[0] == 200 && body.contains("errType:\"haystack::PermissionErr\""))
+    else verify(res[0] == 403 && body.contains("sys.api::PermissionErr"))
   }
 
   ** A failed upload is a v4 err grid or a v5 error status

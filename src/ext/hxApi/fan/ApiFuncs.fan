@@ -257,6 +257,7 @@ const class ApiFuncs
       opts := Etc.dict1("path", path)
       return cx.asCur { ext.uploadHandler(req, res, opts).upload }
     }
+    catch (PermissionErr err) throw err  // refused, not a failure to log
     catch (Err err)
     {
       err = Err("Upload failed by ${cx.user} for ${req.uri} (${path})", err)

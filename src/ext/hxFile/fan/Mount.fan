@@ -95,6 +95,7 @@ const abstract class Mount
       onDelete(uri)
     }
     catch (IOErr err) throw err
+    catch (PermissionErr err) throw err
     catch (Err err) throw ioErr("Delete failed", uri, err)
   }
 
@@ -164,6 +165,16 @@ const abstract class Mount
   FileAccess fileAccess() { ext.fileAccess(this) }
 
   protected virtual Bool precheckAllowed(Uri uri, Str mode) { true }
+
+  ** Check access to the mount relative uri.  A refused read returns
+  ** false so the file resolves as nonexistent and stays hidden, but a
+  ** refused write is a PermissionErr
+  protected Bool checkAccess(Uri uri, Str mode)
+  {
+    if (fileAccess.allowed(uri, mode)) return true
+    if (mode.contains("w")) throw PermissionErr("Cannot write file: ${mountAbs(uri)}")
+    return false
+  }
 
 //////////////////////////////////////////////////////////////////////////
 // Util

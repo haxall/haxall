@@ -75,6 +75,7 @@ const class MountFile : SyntheticFile
   {
     try return root.create(uri)
     catch (IOErr err) throw err
+    catch (PermissionErr err) throw err
     catch (Err err) throw IOErr("Create failed", err)
   }
 
@@ -106,6 +107,7 @@ const class MountFile : SyntheticFile
     if (!exists) return
     try root.delete(uri)
     catch (IOErr err) throw err
+    catch (PermissionErr err) throw err
     catch (Err err) throw IOErr("Delete failed", err)
   }
 
@@ -129,6 +131,7 @@ const class MountFile : SyntheticFile
       return root.out(uri, append, bufferSize)
     }
     catch (IOErr err) throw err
+    catch (PermissionErr err) throw err
     catch (Err err) throw IOErr("Failed to opend $uri for write", err)
   }
 

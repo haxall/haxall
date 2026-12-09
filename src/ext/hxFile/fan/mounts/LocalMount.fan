@@ -43,7 +43,7 @@ const class LocalMount : WrapMount
       throw ArgErr("Uri not under ${localRoot}: ${uri}")
 
     // check access
-    if (!fileAccess.allowed(uri, mode)) return nonexistent(uri)
+    if (!checkAccess(uri, mode)) return nonexistent(uri)
 
     return file
   }

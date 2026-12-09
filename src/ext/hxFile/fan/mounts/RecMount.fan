@@ -24,7 +24,7 @@ const class RecMount : WrapMount
   override File resolve(Uri uri, Str mode := "r")
   {
     if (isRoot(uri)) return nonexistent(uri)
-    if (!fileAccess.allowed(uri, mode)) return nonexistent(uri)
+    if (!checkAccess(uri, mode)) return nonexistent(uri)
     if (uri.path.size != 1) throw ArgErr("Invalid rec uri: ${uri}")
 
     // resolve the backing file against folio file implementation
