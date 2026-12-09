@@ -847,6 +847,25 @@ abstract class ApiTest : HxTest
     verify(proj.ns.spec(((Ref)rec->spec).id).isa(proj.ns.spec("sys::File")))
     verify(res[1].toStr.contains("/rec/${rec.id.id}"))
     verifyEq(proj.db.file.get(rec.id).withIn |in| { in.readAllStr }, "rec data")
+
+    // POST to an existing rec file is 405; PUT overwrites it
+    res = webUpload(`file/rec/${rec.id.id}`, "again")
+    verifyEq(res[0], 405)
+    verifyEq(proj.db.file.get(rec.id).withIn |in| { in.readAllStr }, "rec data")
+    res = webUpload(`file/rec/${rec.id.id}`, "updated", "PUT")
+    verifyEq(res[0], 200)
+    verifyEq(proj.db.file.get(rec.id).withIn |in| { in.readAllStr }, "updated")
+
+    // op user cannot commit the rec
+    verifyUploadErr(webUpload(`file/rec/`, "x", "POST", "opRec.txt", a))
+    verifyNull(proj.db.read(Filter.eq("dis", "opRec.txt"), false))
+
+    // admin restricted by fileAccess can commit the rec but not write
+    // its file; the rec must not be left behind
+    dave := addUser("dave", "d-secret", ["userRole":"admin", "fileAccessReadOnly":[`/io/`]])
+    verifyUploadErr(webUpload(`file/rec/`, "x", "POST", "orphan.txt", authOk("dave", "d-secret")))
+    verifyNull(proj.db.read(Filter.eq("dis", "orphan.txt"), false))
+    commit(readById(dave.id), null, Diff.remove)
   }
 
   ** Re-dispatches to another ext's WebMod by rewriting req.mod/modBase

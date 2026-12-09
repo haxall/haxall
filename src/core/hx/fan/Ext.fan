@@ -340,12 +340,10 @@ class FileUploadHandler : UploadHandler
   private static const Int mb8 := 1024 * 1024 * 8
 
   ** Return true if this web req is attempting to create a new rec file
-  virtual Bool isCreateRec()
-  {
-    path == projRecBase || path == `/rec/`
-  }
+  virtual Bool isCreateRec() { isRecDir(path) }
 
-  private Uri projRecBase() { `/proj/${cx.rt.name}/rec/` }
+  ** Return true if the uri is a dir which holds rec files
+  private Bool isRecDir(Uri? uri) { uri == `/proj/${cx.rt.name}/rec/` || uri == `/rec/` }
 
   IFileExt ifileExt() { cx.sys.file }
 
@@ -353,12 +351,9 @@ class FileUploadHandler : UploadHandler
   {
     file  := ifileExt.resolve(path)
 
-    // canot POST to existing rec files
-    if (isRename && file.uri.relTo(projRecBase) == file.name.toUri)
-    {
-      res.sendErr(405, "Use 'PUT' to write to an existing rec file: ${file.uri}")
-      throw Err("Cannot POST to existing rec file")
-    }
+    // cannot POST to existing rec files
+    if (isRename && !file.isDir && isRecDir(file.uri.parent))
+      return sendErr(405, "Use 'PUT' to write to an existing rec file: ${file.uri}")
 
     // handle upload to a directory
     if (file.isDir) file = toDirFile
@@ -367,15 +362,24 @@ class FileUploadHandler : UploadHandler
     if (isRename && !isCreateRec) file = uniquify(file)
 
     // upload
-    file.withOut |out|
+    try
     {
-      buf := Buf(mb8)
-      in  := req.in
-      while (in.readBuf(buf, mb8) != null)
+      file.withOut |out|
       {
-        out.writeBuf(buf.flip)
-        buf.clear
+        buf := Buf(mb8)
+        in  := req.in
+        while (in.readBuf(buf, mb8) != null)
+        {
+          out.writeBuf(buf.flip)
+          buf.clear
+        }
       }
+    }
+    catch (Err e)
+    {
+      // don't leave behind the rec we just created without its file
+      if (isCreateRec) cx.db.commit(Diff(cx.db.readById(Ref(file.name)), null, Diff.remove))
+      throw e
     }
 
     // result Dict
