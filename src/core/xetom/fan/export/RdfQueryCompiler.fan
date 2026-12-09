@@ -13,6 +13,7 @@ class RdfQueryCompiler
     RdfExporter.checkLibraryPrefix(lib.name)
     this.ns = ns
     this.lib = lib
+    this.prefixByNamespace = RdfSparqlTerms.prefixesFor(RdfExporter.namespaceVersions(ns, lib))
     addLibrary(lib)
   }
 
@@ -268,10 +269,16 @@ class RdfQueryCompiler
   RdfQueryArtifacts compile(Str querySlot, Str subjectIri)
   {
     plan := resolve(querySlot)
-    sparql := RdfQuerySparqlCompiler(plan)
-    return RdfQueryArtifacts(plan, sparql.compile, sparql.compile(subjectIri),
+    return RdfQueryArtifacts(plan, selectQuery(plan, null), selectQuery(plan, subjectIri),
       RdfQueryInputShaclCompiler(plan).compile(subjectIri),
       RdfQueryResultShaclShapes.compile(ns, plan.resultType))
+  }
+
+  private Str selectQuery(RdfQueryPlan plan, Str? subjectIri)
+  {
+    terms := RdfSparqlTerms(prefixByNamespace)
+    body := RdfQuerySparqlCompiler(plan, terms).compile(subjectIri)
+    return terms.document(body)
   }
 
   ** Compile independent requirement matches and SHACL cardinality. The temporary
@@ -281,8 +288,10 @@ class RdfQueryCompiler
     query := querySpec(querySlot)
     original := resolveDefinition(querySlot, true)
     plan := planForTarget(original, original.resultType)
-    extent := RdfQuerySparqlCompiler(plan).compile(subjectIri)
-    claimExtent := RdfQuerySparqlCompiler(plan).compile(subjectIri, "?claim")
+    terms := RdfSparqlTerms(prefixByNamespace)
+    compiler := RdfQuerySparqlCompiler(plan, terms)
+    extent := query.slots.isEmpty ? "" : compiler.compile(subjectIri)
+    claimExtent := query.slots.isEmpty ? "" : compiler.compile(subjectIri, "?claim")
     definitions := recordDefinitions(libraries.vals)
     keys := Str:Str[:]
     anchors := Str:Str[][:]
@@ -299,28 +308,28 @@ class RdfQueryCompiler
     }
     all := Str[,]
     anchors.each |values| { all.addAll(values) }
-    anyAnchor := anchorFilter(all)
-    subject := RdfQuerySparqlCompiler.iriToken(subjectIri)
+    anyAnchor := anchorFilter(terms, all)
+    subject := terms.iri(subjectIri)
     branches := Str[,]
     shapes := StrBuf().add("@prefix sh: <http://www.w3.org/ns/shacl#> .\n")
     names := Str:Str[:]
     query.slots.each |member, key|
     {
-      matching := RdfQuerySparqlCompiler(planForTarget(plan, member)).renderResultMatch
-      anchor := anchorFilter(anchors[key])
-      claimAnchor := anchorFilter(anchors[key], "?claim")
+      matching := RdfQuerySparqlCompiler(planForTarget(plan, member), terms).renderResultMatch
+      anchor := anchorFilter(terms, anchors[key])
+      claimAnchor := anchorFilter(terms, anchors[key], "?claim")
       claim := "SELECT ?claim WHERE { { $claimExtent } FILTER($claimAnchor) }"
       predicateIri := iri("${query.qname}.$key")
-      predicate := RdfQuerySparqlCompiler.iriToken(predicateIri)
+      predicate := terms.iri(predicateIri)
       branches.add("{ { $extent } FILTER($anchor) BIND($predicate AS ?requirement) }")
       branches.add("{ { $extent } FILTER(!($anyAnchor)) $matching FILTER NOT EXISTS { { $claim } } BIND($predicate AS ?requirement) }")
       min := member.isMaybe ? 0 : 1
-      shapes.add("[] a sh:NodeShape ; sh:targetNode $subject ; sh:property [ sh:path $predicate ; sh:minCount $min ; sh:maxCount 1 ] .\n")
+      shapes.add("[] a sh:NodeShape ; sh:targetNode ${RdfQuerySparqlCompiler.iriToken(subjectIri)} ; sh:property [ sh:path ${RdfQuerySparqlCompiler.iriToken(predicateIri)} ; sh:minCount $min ; sh:maxCount 1 ] .\n")
       names[predicateIri] = key
     }
     matches := branches.isEmpty ? "FILTER(false)" : branches.join(" UNION\n")
     return RdfQueryBodyValidationArtifacts(plan.querySlot,
-      "CONSTRUCT { $subject ?requirement ?result } WHERE { $matches }",
+      terms.document("CONSTRUCT { $subject ?requirement ?result } WHERE { $matches }"),
       RdfQueryInputShaclCompiler(plan).compile(subjectIri), shapes.toStr, names)
   }
 
@@ -368,11 +377,11 @@ class RdfQueryCompiler
     return definitions.vals
   }
 
-  private Str anchorFilter(Str[] classes, Str resultVar := "?result")
+  private Str anchorFilter(RdfSparqlTerms terms, Str[] classes, Str resultVar := "?result")
   {
     if (classes.isEmpty) return "false"
-    values := classes.map |s->Str| { RdfQuerySparqlCompiler.iriToken(s) }.join(" ")
-    predicate := RdfQuerySparqlCompiler.iriToken(iri("sys::spec"))
+    values := classes.map |s->Str| { terms.iri(s) }.join(" ")
+    predicate := terms.iri(iri("sys::spec"))
     return "EXISTS { $resultVar $predicate ?declaredSpec . VALUES ?declaredSpec { $values } }"
   }
 
@@ -381,11 +390,12 @@ class RdfQueryCompiler
     sep := qname.index("::") ?: throw ArgErr("Expected qualified name: $qname")
     library := libraries[qname[0..<sep]] ?: throw ArgErr("Missing library for $qname")
     local := Uri.encodeToken(qname[sep+2..-1], Uri.sectionFrag)
-    return "http://xeto.dev/rdf/${library.name}-${library.version}#$local"
+    return "${RdfExporter.libUri(library)}#$local"
   }
 
   private Namespace ns
   private Lib lib
+  private Str:Str prefixByNamespace
   private Str:Lib libraries := [:]
 }
 
@@ -536,27 +546,75 @@ const class RdfQueryArtifacts
 // RdfQuerySparqlCompiler
 //////////////////////////////////////////////////////////////////////////
 
+** Prefixes belong to one SPARQL document, including its nested SELECTs.
+internal class RdfSparqlTerms
+{
+  new make(Str:Str prefixByNamespace) { this.prefixByNamespace = prefixByNamespace }
+
+  static Str:Str prefixesFor(Str:Version versions)
+  {
+    prefixes := Str:Str[:]
+    RdfExporter.vocabularyNamespaces.each |uri, label| { prefixes[uri] = label }
+    versions.each |version, name|
+    {
+      prefixes[RdfExporter.libUriForVersion(name, version) + "#"] = name
+    }
+    // A library named tag owns that Turtle prefix.
+    if (!versions.containsKey("tag")) prefixes[RdfExporter.tagNamespace] = "tag"
+    return prefixes.ro
+  }
+
+  Str iri(Str iri)
+  {
+    i := (iri.indexr("#") ?: -1).max(iri.indexr("/") ?: -1)
+    if (i >= 0)
+    {
+      namespace := iri[0..i]
+      label := prefixByNamespace[namespace]
+      local := iri[i+1..-1]
+      if (label != null && RdfExporter.isSafePrefixedLocal(local))
+      {
+        used[label] = namespace
+        return "${label}:$local"
+      }
+    }
+    return RdfQuerySparqlCompiler.iriToken(iri)
+  }
+
+  Str document(Str body)
+  {
+    out := StrBuf()
+    used.keys.sort.each |label| { out.add("PREFIX ${label}: <${used[label]}>\n") }
+    return out.add(body).toStr
+  }
+
+  private Str:Str prefixByNamespace
+  private Str:Str used := [:]
+}
+
 ** Serialize the supported semantic constructs as a unique, unordered SELECT.
 internal class RdfQuerySparqlCompiler
 {
-  new make(RdfQueryPlan plan) { this.plan = plan }
+  new make(RdfQueryPlan plan, RdfSparqlTerms terms) { this.plan = plan; this.terms = terms }
+
+  private RdfSparqlTerms terms
 
   Str compile(Str? subjectIri := null, Str resultVar := "?result")
   {
     out := StrBuf().add("SELECT DISTINCT $resultVar WHERE {\n")
-    if (subjectIri != null) out.add("  VALUES ?subject { ${iriToken(subjectIri)} }\n")
+    if (subjectIri != null) out.add("  VALUES ?subject { ${terms.iri(subjectIri)} }\n")
     switch (plan.traversal.step)
     {
       case RdfQueryStep.identity: out.add("  BIND(?subject AS $resultVar)\n")
       case RdfQueryStep.reference:
       case RdfQueryStep.specReference:
-        path := iriToken(plan.traversal.propertyIri)
+        path := terms.iri(plan.traversal.propertyIri)
         path = directionPrefix + path
         path += repetitionSuffix(plan.traversal.repetition)
         out.add("  ?subject $path $resultVar .\n")
       default: throw UnsupportedErr("Unsupported query step")
     }
-    out.add("  $resultVar a ${iriToken(plan.recordClassIri)} .\n")
+    out.add("  $resultVar a ${terms.iri(plan.recordClassIri)} .\n")
     out.add("  FILTER(isIRI($resultVar))\n")
     out.add(renderResultMatch(resultVar))
     return out.add("}\n").toStr
@@ -573,32 +631,42 @@ internal class RdfQuerySparqlCompiler
       predicates := [typeMatch(sugar.anchorClassIris, resultVar)]
       sugar.constraints.each |constraint, index|
       {
-        property := iriToken(constraint.storedTagIri)
+        property := terms.iri(constraint.storedTagIri)
         value := "?sugarValue$index"
         stored := "EXISTS { $resultVar $property $value ."
         switch (constraint.kind)
         {
           case RdfSugarValueKind.presence:
-            empty := iriToken(RdfExporter.rdfNamespace + "emptyMultiRef")
+            empty := terms.iri(RdfExporter.rdfNamespace + "emptyMultiRef")
             owners := constraint.choiceOwnerIris
             guard := owners.isEmpty ? "" : " FILTER(!" + typeMatch(owners, resultVar) + ")"
             if (!owners.isEmpty && !constraint.storedOwnerIris.isEmpty)
               guard = " FILTER(!" + typeMatch(owners, resultVar) + " || " + typeMatch(constraint.storedOwnerIris, resultVar) + ")"
-            predicates.add("($stored$guard } || EXISTS { $resultVar (${iriToken(plan.markerPredicateIri)}|$empty) $property . })")
+            predicates.add("($stored$guard } || EXISTS { $resultVar (${terms.iri(plan.markerPredicateIri)}|$empty) $property . })")
           case RdfSugarValueKind.string: predicates.add("$stored FILTER($value = ${RdfExporter.stringLiteral(constraint.value)}) }")
           case RdfSugarValueKind.enumKey:
             key := RdfExporter.stringLiteral(constraint.value)
-            datatype := iriToken(constraint.enumIri)
+            datatype := terms.iri(constraint.enumIri)
             predicates.add("$stored FILTER(sameTerm($value, ${key}^^$datatype) || $value = $key) }")
           case RdfSugarValueKind.boolean: predicates.add("$stored FILTER($value = $constraint.value) }")
-          case RdfSugarValueKind.integer: predicates.add("$stored FILTER(datatype($value) IN (<http://www.w3.org/2001/XMLSchema#integer>, <http://www.w3.org/2001/XMLSchema#double>) && $value = $constraint.value) }")
+          case RdfSugarValueKind.integer:
+            integer := terms.iri("http://www.w3.org/2001/XMLSchema#integer")
+            double := terms.iri("http://www.w3.org/2001/XMLSchema#double")
+            predicates.add("$stored FILTER(datatype($value) IN ($integer, $double) && $value = $constraint.value) }")
           case RdfSugarValueKind.number: predicates.add("$stored " + doubleFilter(value, constraint.value.toStr) + " }")
           case RdfSugarValueKind.quantity:
             quantity := (RdfQuantityInvariant)constraint.value
-            unit := iriToken(quantity.unitIri)
-            name := quantity.unitName == null ? "" : " $value <http://xeto.dev/rdf#unitName> ?unitName$index . FILTER(?unitName$index = ${RdfExporter.stringLiteral(quantity.unitName)})"
+            unit := terms.iri(quantity.unitIri)
+            name := ""
+            if (quantity.unitName != null)
+            {
+              predicate := terms.iri(RdfExporter.rdfNamespace + "unitName")
+              name = " $value $predicate ?unitName$index . FILTER(?unitName$index = ${RdfExporter.stringLiteral(quantity.unitName)})"
+            }
+            unitPredicate := terms.iri("http://qudt.org/schema/qudt/unit")
+            numericPredicate := terms.iri("http://qudt.org/schema/qudt/numericValue")
             numeric := "?magnitude$index"
-            predicates.add("$stored $value <http://qudt.org/schema/qudt/unit> $unit ; <http://qudt.org/schema/qudt/numericValue> $numeric .$name " + doubleFilter(numeric, quantity.magnitude.toStr) + " }")
+            predicates.add("$stored $value $unitPredicate $unit ; $numericPredicate $numeric .$name " + doubleFilter(numeric, quantity.magnitude.toStr) + " }")
           default: throw UnsupportedErr("Unsupported sugar constraint: $constraint.kind")
         }
       }
@@ -608,9 +676,9 @@ internal class RdfQuerySparqlCompiler
     return out.toStr
   }
 
-  private static Str doubleFilter(Str variable, Str magnitude)
+  private Str doubleFilter(Str variable, Str magnitude)
   {
-    datatype := "<http://www.w3.org/2001/XMLSchema#double>"
+    datatype := terms.iri("http://www.w3.org/2001/XMLSchema#double")
     return "FILTER(datatype($variable) = $datatype && $variable = \"$magnitude\"^^$datatype)"
   }
 
@@ -626,7 +694,7 @@ internal class RdfQuerySparqlCompiler
 
   private Str typeMatch(Str[] classes, Str resultVar)
   {
-    values := classes.map |id->Str| { iriToken(id) }.join(" ")
+    values := classes.map |id->Str| { terms.iri(id) }.join(" ")
     return "EXISTS { $resultVar a ?resultType . VALUES ?resultType { $values } }"
   }
 
