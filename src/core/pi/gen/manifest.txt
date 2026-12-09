@@ -6,6 +6,7 @@ ai-conv            <messages-square>
 ai-model           <qr-code>
 ai-provider        <brain>
 ai-skill           <flashlight>
+alarm              <bell>                    status
 arc                <notepad-text>
 arcbeam                                      conn
 audio              <voicemail>
@@ -20,6 +21,7 @@ context            <target>
 cooling-tower      <tower-control>           condenser condensed cdw
 cur                <square-play>             rule
 docker
+down               <triangle-alert>          status
 dropbox
 def                <tag>
 device             <circuit-board>

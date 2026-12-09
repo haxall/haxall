@@ -5641,6 +5641,7 @@ ai-conv||1046
 ai-model||1255
 ai-provider||237
 ai-skill||692
+alarm|3172|161
 arc||1128
 audio||1743
 axon||1502
@@ -5654,6 +5655,7 @@ def||1594
 device||412
 dict||235
 disabled|3172|131
+down|3172|1671
 entity||859
 equip||815
 err|3172|411

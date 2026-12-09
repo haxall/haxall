@@ -19,9 +19,9 @@ using haystack
 enum class ItemStatus
 {
   abnormal   ("purple", "triangle-alert"),
-  alarm      ("red",    "bell"),
+  alarm      ("red",    "alarm"),
   disabled   ("gray",   "disabled"),
-  down       ("amber",  "triangle-alert"),
+  down       ("amber",  "down"),
   err        ("red",    "err"),
   fault      ("red",    "fault"),
   info       ("blue",   "info"),
