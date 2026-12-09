@@ -7,4 +7,3 @@
 //
 
 @pi-hx-modbus-ModbusConn: Pi { icon: "modbus" }
-@pi-hx-modbus-ModbusExt: Pi { icon: "modbus" }

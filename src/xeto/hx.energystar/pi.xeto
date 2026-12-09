@@ -7,4 +7,3 @@
 //
 
 @pi-hx-energystar-EnergyStarConn: Pi { icon: "energy-star" }
-@pi-hx-energystar-EnergyStarExt: Pi { icon: "energy-star" }

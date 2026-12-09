@@ -7,4 +7,3 @@
 //
 
 @pi-hx-obix-ObixConn: Pi { icon: "obix" }
-@pi-hx-obix-ObixExt: Pi { icon: "obix" }

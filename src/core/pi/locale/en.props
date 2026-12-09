@@ -401,6 +401,7 @@ repo=Repo
 repos=Repos
 required=Required
 reset=Reset
+restartRequired=Restart required
 ribbon=Ribbon
 right=Right
 rollup=Rollup

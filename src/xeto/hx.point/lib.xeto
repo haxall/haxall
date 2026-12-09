@@ -11,6 +11,7 @@ pragma: Lib <
   version: BuildVar "hx.version"
   depends: {
     { lib: "sys",  versions: BuildVar "ph.depend" }
+    { lib: "pi",   versions: BuildVar "hx.depend" }
     { lib: "ph",   versions: BuildVar "ph.depend" }
     { lib: "axon", versions: BuildVar "hx.depend" }
     { lib: "hx",   versions: BuildVar "hx.depend" }
@@ -30,7 +31,7 @@ pragma: Lib <
 >
 
 // Point historization and writable extension
-PointExt: Ext {
+PointExt: Ext <icon:"point"> {
 
   // Historize the NA value for every point in the project the same
   // as the `hisCollectNA` tag on a point

@@ -30,5 +30,5 @@ pragma: Lib <
 >
 
 // MQTT connector
-MqttExt: ConnExt <connFeatures:{}>
+MqttExt: ConnExt <icon:"mqtt", connFeatures:{}>
 

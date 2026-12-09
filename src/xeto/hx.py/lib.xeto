@@ -30,5 +30,5 @@ pragma: Lib <
 >
 
 // Python inter-process communication
-PyExt: Ext
+PyExt: Ext <icon:"python">
 

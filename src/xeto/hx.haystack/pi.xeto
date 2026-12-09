@@ -7,4 +7,3 @@
 //
 
 @pi-hx-haystack-HaystackConn: Pi { icon: "haystack" }
-@pi-hx-haystack-HaystackExt: Pi { icon: "haystack" }

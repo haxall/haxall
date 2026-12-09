@@ -7,4 +7,3 @@
 //
 
 @pi-hx-mqtt-MqttConn: Pi { icon: "mqtt" }
-@pi-hx-mqtt-MqttExt: Pi { icon: "mqtt" }

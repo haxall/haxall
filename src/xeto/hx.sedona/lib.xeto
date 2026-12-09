@@ -30,5 +30,5 @@ pragma: Lib <
 >
 
 // Sedona Sox connector
-SedonaExt: ConnExt <connFeatures:{learn}>
+SedonaExt: ConnExt <icon:"sedona", connFeatures:{learn}>
 

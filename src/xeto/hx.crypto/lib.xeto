@@ -11,6 +11,7 @@ pragma: Lib <
   version: BuildVar "hx.version"
   depends: {
     { lib: "sys",  versions: BuildVar "ph.depend" }
+    { lib: "pi",   versions: BuildVar "hx.depend" }
     { lib: "axon", versions: BuildVar "hx.depend" }
     { lib: "hx",   versions: BuildVar "hx.depend" }
   }
@@ -30,7 +31,7 @@ pragma: Lib <
 >
 
 // API service handling
-CryptoExt: SysExt {
+CryptoExt: SysExt <icon:"key-round"> {
 
   // Timeout for keystore actor messages
   actorTimeout: Duration 1min

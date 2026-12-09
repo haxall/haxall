@@ -31,5 +31,5 @@ pragma: Lib <
 >
 
 // oBIX connector
-ObixExt: ConnExt <connFeatures:{learn, pollMode:"manual"}>
+ObixExt: ConnExt <icon:"obix", connFeatures:{learn, pollMode:"manual"}>
 

@@ -31,5 +31,5 @@ pragma: Lib <
 >
 
 // Energy Star Portfolio Manager Connector
-EnergyStarExt: ConnExt <connFeatures:{name:"energyStar"}>
+EnergyStarExt: ConnExt <icon:"energy-star", connFeatures:{name:"energyStar"}>
 

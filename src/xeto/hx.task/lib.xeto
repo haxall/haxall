@@ -30,7 +30,7 @@ pragma: Lib <
 >
 
 // Async task engine extension
-TaskExt: Ext {
+TaskExt: Ext <icon:"task"> {
 
   // Max threads for the task actor pool
   maxThreads: Int <restart, minVal:1, maxVal:500> 50
