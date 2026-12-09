@@ -100,6 +100,7 @@ const class Sni
     }
     seg := StrBuf()
     paramKey := ""
+    isDir := false
     for (i := 1; i < len; ++i)
     {
       ch := s[i]
@@ -115,8 +116,8 @@ const class Sni
         // tail segments
         case 1:
           if (ch == '/') { str := seg.toStr; if (!str.isEmpty) tail.add(str); seg.clear }
-          else if (ch == '?') { str := seg.toStr; if (!str.isEmpty) tail.add(str); seg.clear; section = 2 }
-          else if (ch == '#') { str := seg.toStr; if (!str.isEmpty) tail.add(str); seg.clear; section = 4 }
+          else if (ch == '?') { str := seg.toStr; if (str.isEmpty) isDir = true; else tail.add(str); seg.clear; section = 2 }
+          else if (ch == '#') { str := seg.toStr; if (str.isEmpty) isDir = true; else tail.add(str); seg.clear; section = 4 }
           else seg.addChar(ch)
 
         // param key
@@ -146,7 +147,6 @@ const class Sni
     }
 
     // flush last segment
-    isDir := false
     switch (section)
     {
       case 0: provider = seg.toStr
@@ -586,6 +586,14 @@ const class Sni
   {
     if (frag == null) return this
     return rebuild(tail, params, isDir, null)
+  }
+
+  ** Return Sni with params and fragment stripped.  Returns this if
+  ** it has neither.
+  Sni pathOnly()
+  {
+    if (frag == null && params.isEmpty) return this
+    return makeFields(rebuild(tail, emptyParams, isDir, null).str, provider, tail, emptyParams, isDir, null)
   }
 
   ** Equality ignoring fragment
