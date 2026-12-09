@@ -344,16 +344,17 @@ class RdfTest : AbstractXetoTest
       verifyEq(traversal.repetition, repetition)
       verifyEq(traversal.step, RdfQueryStep.specReference)
       verifyEq(traversal.propertyIri, specIri)
+      verify(artifacts.boundSparql.contains("PREFIX sys: <http://xeto.dev/rdf/sys-${sysVersion}#>"))
       verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
       switch (repetition)
       {
         case RdfQueryRepetition.oneHop:
-          verify(artifacts.boundSparql.contains("?subject ^<$specIri> ?result"))
+          verify(artifacts.boundSparql.contains("?subject ^sys:spec ?result"))
           verifyFalse(artifacts.boundSparql.contains("?referenceProperty ?subject"))
           verifyFalse(artifacts.inputShapes.contains("sh:targetClass"))
           verifyFalse(artifacts.inputShapes.contains("hasRefField"))
         case RdfQueryRepetition.oneOrMore:
-          verify(artifacts.boundSparql.contains("?subject ^<$specIri>+ ?result"))
+          verify(artifacts.boundSparql.contains("?subject ^sys:spec+ ?result"))
           verifyFalse(artifacts.boundSparql.contains("?referenceProperty ?subject"))
           verify(artifacts.inputShapes.contains("sh:targetClass"))
           verifyFalse(artifacts.inputShapes.contains("hasRefField"))
@@ -378,7 +379,7 @@ class RdfTest : AbstractXetoTest
     artifacts := compiler.compileBodyValidation("Holder.results", "urn:source")
     verifyEq(artifacts.querySlot, "${lib.name}::Holder.results")
     verifyEq(artifacts.requirementNameByIri.vals.sort, ["optional", "required"])
-    verify(artifacts.constructSparql.startsWith("CONSTRUCT"))
+    verify(artifacts.constructSparql.contains("\nCONSTRUCT { <urn:source> ?requirement ?result }"))
     verify(artifacts.constructSparql.contains("?claim"))
     verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
     verify(artifacts.bodyShapes.contains("sh:minCount 0 ; sh:maxCount 1"))

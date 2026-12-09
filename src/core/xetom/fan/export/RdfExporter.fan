@@ -40,7 +40,7 @@ class RdfExporter : Exporter
 // API
 //////////////////////////////////////////////////////////////////////////
 
-  private static const Str tagNamespace := "http://xeto.dev/rdf/tag#"
+  internal static const Str tagNamespace := "http://xeto.dev/rdf/tag#"
   internal static Str tagIri(Str name) { tagNamespace + Uri.encodeToken(name, Uri.sectionFrag) }
 
   internal static const Str rdfNamespace := "http://xeto.dev/rdf#"
@@ -163,7 +163,7 @@ class RdfExporter : Exporter
   {
     this.explicitResultType = resultType
     this.curLib = resultType.lib
-    validateNamespaceVersions(resultType.lib)
+    namespaceVersions(ns, resultType.lib)
     prefixDefs(resultType.lib)
     pendingResultShapes.add(resultType)
     emitted := Str:Bool[:]
@@ -1575,7 +1575,7 @@ class RdfExporter : Exporter
     this.instanceMemberSpecs.clear
     this.instanceChoices.clear
     this.isSys = lib.name == "sys"
-    validateNamespaceVersions(lib)
+    namespaceVersions(ns, lib)
     prefixDefs(lib)
   }
 
@@ -2078,10 +2078,12 @@ class RdfExporter : Exporter
   }
 
   ** Convert library to its RDF URI
-  private Str libUri(Lib lib)
+  internal static Str libUri(Lib lib)
   {
-    "http://xeto.dev/rdf/${lib.name}-${lib.version}"
+    libUriForVersion(lib.name, lib.version)
   }
+
+  internal static Str libUriForVersion(Str name, Version version) { "http://xeto.dev/rdf/${name}-$version" }
 
   private Void checkProjectNamespace(Str name, Version version, Lib? current := null)
   {
@@ -2203,7 +2205,7 @@ class RdfExporter : Exporter
 
   ** A Namespace promises one pinned version per library. Check that invariant
   ** explicitly so RDF export also fails closed for custom Namespace providers.
-  private Void validateNamespaceVersions(Lib lib)
+  internal static Str:Version namespaceVersions(Namespace ns, Lib lib)
   {
     selected := Str:Version[:]
     selected[lib.name] = lib.version
@@ -2214,10 +2216,11 @@ class RdfExporter : Exporter
         throw UnsupportedErr("Ambiguous Xeto library version for ${libVersion.name}: ${previous} and ${libVersion.version}")
       selected[libVersion.name] = libVersion.version
     }
+    return selected
   }
 
   ** Return true when a local name can follow a Turtle prefix without escaping.
-  private Bool isSafePrefixedLocal(Str local)
+  internal static Bool isSafePrefixedLocal(Str local)
   {
     if (local.isEmpty || local.endsWith(".")) return false
     return local.all |char, index|
