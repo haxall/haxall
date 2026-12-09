@@ -796,10 +796,57 @@ abstract class ApiTest : HxTest
     // methods other than GET/POST/PUT are 501 not implemented
     verifyEq(webCode(`file/io/opweb.txt`, "DELETE"), 501)
 
-    // upload is unsupported by the haxall file ext: FileExt does not
-    // override uploadHandler so the base UploadHandler stub returns 404.
-    // SkySpark's XFileExt and xb's XbFileExt do support it.
-    verifyEq(webPut(`file/io/other.txt`, "x"), 404)
+    verifyFileUpload
+  }
+
+  ** POST/PUT write through FileUploadHandler and the mount access checks
+  private Void verifyFileUpload()
+  {
+    io := proj.sys.file.resolve(`/io/`)
+
+    // POST to a dir that doesn't exist yet makes it and writes X-Filename
+    verifyEq(io.plus(`up/`).exists, false)
+    res := webUpload(`file/io/up/`, "first", "POST", "notes.txt")
+    verifyEq(res[0], 200)
+    verify(res[1].toStr.contains("/io/up/notes.txt"))
+    verifyEq(io.plus(`up/notes.txt`).readAllStr, "first")
+
+    // POST of the same name gets a unique name
+    res = webUpload(`file/io/up/`, "second", "POST", "notes.txt")
+    verifyEq(res[0], 200)
+    verify(res[1].toStr.contains("/io/up/notes-0001.txt"))
+    verifyEq(io.plus(`up/notes.txt`).readAllStr, "first")
+    verifyEq(io.plus(`up/notes-0001.txt`).readAllStr, "second")
+
+    // PUT overwrites; a name in the path wins over X-Filename
+    res = webUpload(`file/io/up/notes.txt`, "third", "PUT", "ignored.txt")
+    verifyEq(res[0], 200)
+    verify(res[1].toStr.contains("/io/up/notes.txt"))
+    verifyEq(io.plus(`up/notes.txt`).readAllStr, "third")
+    verifyEq(io.plus(`up/ignored.txt`).exists, false)
+
+    // no X-Filename names the file by timestamp
+    res = webUpload(`file/io/anon/`, "anon")
+    verifyEq(res[0], 200)
+    verify(res[1].toStr.contains("/io/anon/upload-"))
+    verifyEq(io.plus(`anon/`).list.size, 1)
+
+    // '..' cannot escape the mount
+    verifyUploadErr(webUpload(`file/io/up/`, "x", "POST", "../../escape.txt"))
+    verifyEq(proj.dir.plus(`escape.txt`).exists, false)
+
+    // op user without fileAccess grants cannot write
+    verifyUploadErr(webUpload(`file/io/denied/`, "x", "POST", "a.txt", a))
+    verifyEq(io.plus(`denied/a.txt`).exists, false)
+    verifyEq(proj.dir.plus(`io/denied/a.txt`).exists, false)
+
+    // POST to rec/ creates a sys::File rec and writes its file
+    res = webUpload(`file/rec/`, "rec data", "POST", "recUp.txt")
+    verifyEq(res[0], 200)
+    rec := proj.db.read(Filter.eq("dis", "recUp.txt"))
+    verify(proj.ns.spec(((Ref)rec->spec).id).isa(proj.ns.spec("sys::File")))
+    verify(res[1].toStr.contains("/rec/${rec.id.id}"))
+    verifyEq(proj.db.file.get(rec.id).withIn |in| { in.readAllStr }, "rec data")
   }
 
   ** Re-dispatches to another ext's WebMod by rewriting req.mod/modBase
@@ -826,14 +873,22 @@ abstract class ApiTest : HxTest
     verifyEq(webCode(`ext/`), 404)
   }
 
-  ** PUT the body to the uri and return the response status code
-  Int webPut(Uri uri, Str body)
+  ** A failed upload is a v4 err grid or a v5 error status
+  private Void verifyUploadErr(Obj?[] res)
+  {
+    if (version === ApiVersion.v4) verify(res[0] == 200 && res[1].toStr.contains("errTrace"))
+    else verify(res[0] >= 400)
+  }
+
+  ** Upload the body to the uri and return the status code and response body
+  Obj?[] webUpload(Uri uri, Str body, Str method := "POST", Str? filename := null, Client c := this.c)
   {
     wc := c.toWebClient(uri)
     setVersionHeader(wc)
-    wc.reqMethod = "PUT"
+    wc.reqMethod = method
     wc.reqHeaders["Content-Type"] = "text/plain"
     wc.reqHeaders["Content-Length"] = body.size.toStr
+    if (filename != null) wc.reqHeaders["X-Filename"] = filename
     wc.writeReq
     wc.reqOut.print(body).close
     wc.readRes
@@ -842,7 +897,7 @@ abstract class ApiTest : HxTest
     try { resBody = wc.resIn.readAllStr } catch (Err e) {}
     wc.close
     trace(wc, body, resBody)
-    return code
+    return [code, resBody]
   }
 
   ** Request the uri and return the response status code

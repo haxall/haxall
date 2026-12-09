@@ -8,6 +8,7 @@
 
 using concurrent
 using util
+using web
 using xeto
 using haystack
 using hx
@@ -36,6 +37,12 @@ const class FileExt : ExtObj, IFileExt
       uri = `/`.plus(uri)
     }
     return MountFile(uri)
+  }
+
+  ** Uploads write through the mounts so they get the same access checks
+  @NoDoc override UploadHandler uploadHandler(WebReq req, WebRes res, Dict opts)
+  {
+    FileUploadHandler(req, res, opts)
   }
 
   ** Get a map of all the mount configurations keyed by mount uri. If creds
