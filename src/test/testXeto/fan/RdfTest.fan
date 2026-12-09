@@ -8,6 +8,7 @@
 
 using util
 using xeto
+using xetoc
 using xetom
 using haystack
 
@@ -156,9 +157,9 @@ class RdfTest : AbstractXetoTest
            Link: Dict { value: Ref<of:Hot>, values: MultiRef<of:Hot> }
            Nested: Dict { value: Hot }|>)
     link := RdfQueryResultShaclShapes.compile(ns, lib.spec("Link")).turtleShapes
-    // Fitting accepts anchor records through stored values or markers.
+    // Every structural candidate inherits the global hot Marker.
     verify(link.contains("#Target>"), link)
-    verify(link.contains("<http://xeto.dev/rdf#hasMarker>"), link)
+    verify(link.contains("sh:path <http://xeto.dev/rdf#hasMarker> ; sh:hasValue <http://xeto.dev/rdf/tag#hot>"), link)
     verifyFalse(link.contains("#hasRefField>"), link)
     verify(link.contains("sh:hasValue <http://xeto.dev/rdf/tag#values>"), link)
     // The defaulted label is a validation requirement, not a fitting predicate.
@@ -186,6 +187,7 @@ class RdfTest : AbstractXetoTest
     verify(sweet.plan.resultClassIris.any |p| { p.endsWith("#Equivalent") })
     verify(sweet.plan.sugar.anchorClassIris.any |p| { p.endsWith("#Base") })
     verifyEq(sweet.plan.sugar.constraints.size, 1)
+    // Either fits the anchor but does not inherit its operands' hot declaration.
     verifyEq(sweet.plan.sugar.constraints.first.kind, RdfSugarValueKind.presence)
     verify(sweet.resultShapes.turtleShapes.contains("sh:hasValue <http://xeto.dev/rdf/tag#hot>"))
     verifyFalse(sweet.resultShapes.turtleShapes.contains("sh:target"))
@@ -294,6 +296,52 @@ class RdfTest : AbstractXetoTest
     verify(typedRdf.contains("sys:spec temp:Record"), typedRdf)
     verifyFalse(typedRdf.contains("sys:hasRefField sys:spec"), typedRdf)
     verifyFalse(rdf.contains("temp:libraryRecord"), rdf)
+  }
+
+  Void testSugarMatchingUsesActiveDownstreamClasses()
+  {
+    base := Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"}}>
+                 Base: Dict { *hot: Marker }
+                 Hot: Base <sugar> { hot }
+                 Left: Base {}
+                 Right: Base {}
+                 Local: Left | Right
+                 Probe: Dict {
+                   pick: Query<of:Hot, via:"id">
+                   checks: Query<of:Base, via:"id"> { wanted: Base { hot } }
+                 }|>
+    outside := Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"},{lib:"scope.base"}}>
+                    Open: Left | Right
+                    DownProbe: Probe { checks: { wanted: Base { hot } } }
+                    Mode: Choice
+                    AutoMode: Mode { autoMode }|>
+    overlay := Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"},{lib:"scope.outside"}}>
+                    +Open { *hot: Mode }|>
+    stage := tempDir + `scope/`
+    ["scope.base":base, "scope.outside":outside, "scope.first":overlay, "scope.second":overlay]
+      .each |src, name| { (stage + `src/xeto/${name}/lib.xeto`).create.out.printLine(src).close }
+    env := FileEnv("scope", [stage].addAll(XetoEnv.cur.path))
+    ns := env.resolveNamespace(["scope.outside"])
+    compiler := RdfQueryCompiler(ns, ns.lib("scope.base"))
+    select := compiler.compile("Probe.pick", "urn:start").boundSparql
+    verify(select.contains("scope.outside:Open"), select)
+    body := compiler.compileBodyValidation("Probe.checks", "urn:start").constructSparql
+    verify(body.contains("scope.outside:Open"), body)
+    claim := body.index("?claim sys:spec ?declaredSpec . VALUES ?declaredSpec {")
+    verifyNotNull(claim, body)
+    verify(body[claim..<body.index("}", claim)].contains("scope.outside:DownProbe.checks.wanted"), body)
+
+    ns = env.resolveNamespace(["scope.first", "scope.second"])
+    compiler = RdfQueryCompiler(ns, ns.lib("scope.base"))
+    ambiguous := "Ambiguous mixin property for scope.outside::Open.hot: scope.first::Open.hot, scope.second::Open.hot"
+    verifyErrMsg(UnsupportedErr#, ambiguous)
+    {
+      compiler.compile("Probe.pick", "urn:start")
+    }
+    verifyErrMsg(UnsupportedErr#, ambiguous)
+    {
+      compiler.compileBodyValidation("Probe.checks", "urn:start")
+    }
   }
 
   Void testQualifiedInverseIdentityAndSpecQueryCompilation()
