@@ -49,14 +49,14 @@ const class ApiExt : ExtObj
 ** ApiSettings
 **************************************************************************
 
-@NoDoc
+@NoDoc @Gen
 const class ApiSettings : Settings
 {
   ** Constructor
-  new make(Dict d, |This| f) : super(d) {}
+  new make(Dict d, |This| f) : super(d) { f(this) }
 
   ** Disable including stack trace when requests raise an exception.
-  @Setting
+  @Gen @Setting
   const Bool disableErrTrace := false
 }
 

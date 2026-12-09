@@ -8,6 +8,7 @@
 
 using xeto
 using xetom
+using haystack
 
 **
 ** Generate Fantom source for each @Gen type as file line edits
@@ -24,7 +25,7 @@ internal class GenEdits : Step
   private Void genType(AType t)
   {
     if (t.kind.isFuncs) return genFuncs(t)
-    genTypeDoc(t)
+    if (!t.kind.isSettings) genTypeDoc(t)  // ext spec doc is the ext's
     if (t.kind.isScalar) return  // scalars have no slots to mirror
     if (t.kind.isEnum) return genEnumItems(t)
     genSlots(t)
@@ -249,7 +250,7 @@ internal class GenEdits : Step
     if (x.type.isMarker && !x.isMaybe) return true
 
     // func slots are behavior implemented by hand-written methods
-    if (t.kind.isComp && x.isFunc) return true
+    if ((t.kind.isComp || t.kind.isSettings) && x.isFunc) return true
     if (t.kind.isComp && !isGetterOnly(x) && XetoUtil.isCovariantOverride(x)) return true
     skip := t.gen.meta["skip"] as Str
     if (skip == null) return false
@@ -307,7 +308,9 @@ internal class GenEdits : Step
   private Str[] genUnit(AType t, Spec x, ASlot? existing)
   {
     acc := specDoc(x, 2)
-    if (!x.type.isMarker && existing != null && existing.isField)
+    if (t.kind.isSettings)
+      acc.addAll(settingLines(t, x))
+    else if (!x.type.isMarker && existing != null && existing.isField)
       acc.addAll(fieldLines(t, x, existing))
     else
       acc.add("  " + sig(t, x, existing))
@@ -396,6 +399,76 @@ internal class GenEdits : Step
       s.add("() { get(").add(x.name.toCode).add(") }")
     }
     return s.toStr
+  }
+
+  ** Settings slots are const fields that Settings.create sets from
+  ** the ext rec.  The spec owns the whole field: an optional marker
+  ** is a Bool, the facet is from the spec meta, and the default is
+  ** the spec's.  The facets are one line and the field the next.
+  private Str[] settingLines(AType t, Spec x)
+  {
+    facets := (x.has("nodoc") ? "  @NoDoc " : "  ") + "@Gen @Setting" + settingFacet(x)
+    if (x.type.isMarker) return [facets, "  const Bool " + toFanName(x) + " := false"]
+    type := x.type.isEnum ? (x.isMaybe ? "Str?" : "Str") : typeSig(x)  // enums are stored as Str tags
+    s := StrBuf().add("  const ").add(type).add(" ").add(toFanName(x))
+    def := settingDef(t, x)
+    if (def != null) s.add(" := ").add(def)
+    return [facets, s.toStr]
+  }
+
+  ** Setting facet from the spec meta.  The facet meta is a trio
+  ** string of the tags the SkySpark settings form uses.
+  private Str settingFacet(Spec x)
+  {
+    meta := Str[,]
+    if (x.has("restart")) meta.add("restart")
+    placeholder := x.meta["placeholder"]?.toStr
+    if (placeholder != null) meta.add("placeholder: " + placeholder.toCode)
+    ["minVal", "maxVal", "unit"].each |n| { if (x.meta.has(n)) meta.add("$n: " + x.meta[n]) }
+    if (x.has("multiLine")) meta.add("multiLine")
+    if (x.has("readonly")) meta.add("ro")
+    if (x.type.isEnum) meta.add("enum: " + x.type.enum.keys.join(", ").toCode)
+    of := x.type.isRef ? XetoUtil.ofType(x, false) : null
+    if (of != null) meta.add("of: @$of.qname")
+    return meta.isEmpty ? "" : " { meta = " + meta.join("\n").toCode + " }"
+  }
+
+  ** Fantom literal of a setting's default or null if it has none.
+  ** A maybe slot has a default only if it declares one.
+  private Str? settingDef(AType t, Spec x)
+  {
+    if (x.isMaybe && x.metaOwn["val"] == null) return null
+    if (x.type.isEnum) return x.meta["val"]?.toStr?.toCode
+    val := XetoUtil.fromHaystack(x, x.meta["val"])
+    if (val == null && x.type.isList) val = Obj[,]
+    if (val == null) return null
+    if (val is Str) return ((Str)val).toCode
+    if (val is Uri) return ((Uri)val).toCode
+    if (val is Int || val is Float || val is Duration || val is Bool) return val.toStr
+    if (val is Number) return numberDef(val)
+    if (val is List) return listDef(t, x, val)
+    err("Unsupported default for setting '$x.name': $val.typeof", t.loc)
+    return null
+  }
+
+  ** Fantom expr for a Number default such as Number(10, Unit("min"))
+  private Str numberDef(Number n)
+  {
+    s := StrBuf().add("Number(").add(n.isInt ? n.toInt.toStr : n.toFloat.toCode)
+    if (n.unit != null) s.add(", Unit(").add(n.unit.symbol.toCode).add(")")
+    return s.add(")").toStr
+  }
+
+  ** Fantom expr for a list default of Str, Int, or Uri items
+  private Str? listDef(AType t, Spec x, List list)
+  {
+    if (list.isEmpty) return typeSig(x)[0..<-2] + "[,]"
+    if (!list.all |v| { v is Str || v is Int || v is Uri })
+    {
+      err("Unsupported list default for setting '$x.name'", t.loc)
+      return null
+    }
+    return "[" + list.join(", ") |v| { v is Str ? ((Str)v).toCode : (v is Uri ? ((Uri)v).toCode : v.toStr) } + "]"
   }
 
   ** Slots with readonly meta or in prefixed names are getter only

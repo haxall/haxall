@@ -202,14 +202,15 @@ abstract const class ConnExt : ExtObj, HxConnExt
 **
 ** ConnSettings is the base class for connector library settings.
 **
+@Gen
 const class ConnSettings : Settings
 {
   ** Constructor
   new make(Dict d, |This| f) : super(d) { f(this) }
 
-  ** Default tuning to use when connTuningRef is not explicitly
-  ** configured on the connector or point record.
-  @Setting
+  ** Reference to a tuning configuration defined by a [hx.conn::ConnTuning] rec.
+  ** See [hx.doc.haxall::ConnTuning#conntuning]
+  @Gen @Setting { meta = "of: @hx.conn::ConnTuning" }
   const Ref? connTuningRef
 
   ** Max threads for the connector's actor pool.  Adding more threads allows
@@ -217,10 +218,8 @@ const class ConnSettings : Settings
   ** more threads will incur additional memory usage. In general this value
   ** should be somewhere between 50% and 75% of the total number of connectors
   ** in the extension.  A restart is required for a change to take effect.
-  @Setting { restart=true
-    meta= Str<|minVal: 1
-               maxVal: 5000|> }
-  const Int maxThreads:= 100
+  @Gen @Setting { meta = "restart\nminVal: 1\nmaxVal: 5000" }
+  const Int maxThreads := 100
 
   ** Get the effective max threads setting to use taking into
   ** consideration the legacy actorPoolMaxThreads tag

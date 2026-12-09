@@ -14,6 +14,7 @@ using hx
 **
 ** Settings record
 **
+@Gen
 const class HttpSettings : Settings
 {
   ** Constructor
@@ -24,33 +25,33 @@ const class HttpSettings : Settings
   ** where the local IP host or port isn't what is used for public
   ** access.  This URI must always address this machine and not
   ** another node in the cluster.
-  @Setting
+  @Gen @Setting
   const Uri? siteUri
 
   ** IP address to bind to locally for HTTP/HTTPS ports
-  @Setting { restart=true }
+  @Gen @Setting { meta = "restart" }
   const Str? addr
 
   ** If false all traffic is handled in plaintext on `httpPort`.  If set
   ** to true, then all traffic is forced to use HTTPS on `httpsPort` and
   ** requests to `httpPort` are redirected.
-  @Setting { restart=true }
+  @Gen @Setting { meta = "restart" }
   const Bool httpsEnabled := false
 
   ** Port for HTTP traffic
-  @Setting { restart=true }
+  @Gen @Setting { meta = "restart" }
   const Int httpPort := 8080
 
   ** Port for HTTPS; only applicable if `httpsEnabled`
-  @Setting { restart=true }
+  @Gen @Setting { meta = "restart" }
   const Int httpsPort := 443
 
   ** Max threads to allocate to service concurrent HTTP requests.
-  @Setting { restart=true }
+  @Gen @Setting { meta = "restart" }
   const Int maxThreads := 500
 
   ** Disable showing exception stack trace for 500 internal server errors
-  @Setting
+  @Gen @Setting
   const Bool disableErrTrace := false
 }
 

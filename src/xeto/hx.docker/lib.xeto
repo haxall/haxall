@@ -28,5 +28,18 @@ pragma: Lib <
 >
 
 // Docker management extension
-DockerExt: Ext
+DockerExt: Ext {
+
+  // Docker daemon URI to connect to. If unspecified, then the host default will be
+  // used.
+  // - `npipe:////./pipe/docker_engine` (Windows named pipe)
+  // - `unix:///var/run/docker.sock` (Unix domain socket)
+  // - `tcp://localhost:2375` (TCP/HTTP access)
+  dockerDaemon: Str? <placeholder:"<host default>">
+
+  // Experimental.
+  //
+  // Explicitly indicate the io/ directory to mount for this project.
+  ioDirMount: Str? <nodoc, placeholder:"<project default>">
+}
 

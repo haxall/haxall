@@ -87,7 +87,12 @@ internal class FileScanner
     advance
 
     // scan past base/mixin list to body open brace
-    while (cur != null && curt !== Token.lbrace) advance
+    isSettings := false
+    while (cur != null && curt !== Token.lbrace)
+    {
+      if (curt === Token.identifier && cur.val.toStr.endsWith("Settings")) isSettings = true
+      advance
+    }
     if (cur == null) return
     open := line
     advance
@@ -127,6 +132,12 @@ internal class FileScanner
       kind = ATypeKind.funcs
       if (spec == null) { c.err("Cannot resolve lib Funcs spec for @Gen type: $typeName", loc); return }
     }
+    else if (isSettings)
+    {
+      spec = extSpec(typeName)
+      kind = ATypeKind.settings
+      if (spec == null) { c.err("Cannot resolve ext spec for @Gen settings type: $typeName", loc); return }
+    }
     else
     {
       spec = pod.libs.eachWhile |lib| { lib.type(typeName, false) }
@@ -160,6 +171,19 @@ internal class FileScanner
     {
       if (!XetoUtil.fantomFuncTypeNames(x).contains(typeName)) return null
       return x.spec("Funcs", false)
+    }
+  }
+
+  ** Resolve the ext spec for a settings type: FooSettings maps
+  ** to the FooExt spec, else to the libExt of the pod's lib
+  private Spec? extSpec(Str typeName)
+  {
+    if (!typeName.endsWith("Settings")) return null
+    name := typeName[0..<-"Settings".size] + "Ext"
+    return pod.libs.eachWhile |lib| { lib.type(name, false) } ?: pod.libs.eachWhile |lib|
+    {
+      ext := lib.meta["libExt"]?.toStr
+      return ext == null ? null : lib.type(XetoUtil.qnameToName(ext), false)
     }
   }
 

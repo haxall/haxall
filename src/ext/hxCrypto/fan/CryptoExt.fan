@@ -10,6 +10,7 @@
 
 using crypto
 using inet
+using xeto
 using haystack
 using hx
 
@@ -27,15 +28,11 @@ const class CryptoExt : ExtObj, ICryptoExt
   new make()
   {
     this.dir      = sys.varDir.plus(`crypto/`).create
-    this.keystore = CryptoKeyStore(rt.exts.actorPool, dir, log, actorTimeout)
+    this.keystore = CryptoKeyStore(rt.exts.actorPool, dir, log, settings.actorTimeout)
   }
 
-  private Duration actorTimeout()
-  {
-    val := settings.get("actorTimeout") as Number
-    if (val != null && val.isDuration) return val.toDuration
-    return 1min
-  }
+  ** Settings record
+  override CryptoSettings settings() { super.settings }
 
 //////////////////////////////////////////////////////////////////////////
 // Identity
@@ -116,3 +113,17 @@ const class CryptoExt : ExtObj, ICryptoExt
   }
 }
 
+**************************************************************************
+** CryptoSettings
+**************************************************************************
+
+@Gen
+const class CryptoSettings : Settings
+{
+  ** Constructor
+  new make(Dict d, |This| f) : super(d) { f(this) }
+
+  ** Timeout for keystore actor messages
+  @Gen @Setting
+  const Duration actorTimeout := 1min
+}

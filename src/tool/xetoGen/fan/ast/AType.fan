@@ -64,12 +64,13 @@ internal enum class ATypeKind
   dict,     // Dict subtype: abstract getters
   enum,     // enum: item list
   scalar,   // Scalar subtype: doc only
-  funcs     // lib Funcs spec: align @Api static methods
+  funcs,    // lib Funcs spec: align @Api static methods
+  settings  // Ext spec: @Setting const fields of a Settings class
 
   ** Map spec to its generation shape or null if unsupported.
   ** Comps and interfaces must be checked before dicts since both
   ** are dicts too; enums before scalars for the same reason.
-  ** The funcs kind is assigned explicitly via the funcs meta tag.
+  ** The funcs and settings kinds are assigned by the type name.
   static ATypeKind? fromSpec(Namespace ns, Spec spec)
   {
     if (spec.isEnum) return ATypeKind.enum
@@ -85,5 +86,6 @@ internal enum class ATypeKind
   Bool isEnum()   { this === ATypeKind.enum }
   Bool isScalar() { this === scalar }
   Bool isFuncs()  { this === funcs }
+  Bool isSettings() { this === settings }
 }
 

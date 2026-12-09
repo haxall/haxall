@@ -12,6 +12,13 @@ ConnExt: Ext <abstract> {
   // Reference to a tuning configuration defined by a [hx.conn::ConnTuning] rec.
   // See [hx.doc.haxall::ConnTuning#conntuning]
   connTuningRef: Ref? <of:ConnTuning>
+
+  // Max threads for the connector's actor pool.  Adding more threads allows
+  // more connectors to work concurrently processing their messages. However
+  // more threads will incur additional memory usage. In general this value
+  // should be somewhere between 50% and 75% of the total number of connectors
+  // in the extension.  A restart is required for a change to take effect.
+  maxThreads: Int <restart, minVal:1, maxVal:5000> 100
 }
 
 // Spec meta tags

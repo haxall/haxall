@@ -201,18 +201,18 @@ const class TaskExt : ExtObj, ITaskExt
 ** TaskSettings
 **************************************************************************
 
+@Gen
 const class TaskSettings : Settings
 {
   ** Constructor
   new make(Dict d, |This| f) : super(d) { f(this) }
 
   ** Max threads for the task actor pool
-  @Setting { restart=true }
-  const Int maxThreads:= 50
+  @Gen @Setting { meta = "restart\nminVal: 1\nmaxVal: 500" }
+  const Int maxThreads := 50
 
   ** Linger time for an ephemeral task before it is removed from debug
-  @Setting
+  @Gen @Setting
   const Duration ephemeralLinger := 10min
-
 }
 

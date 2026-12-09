@@ -29,4 +29,23 @@ pragma: Lib <
 >
 
 // Haxall session management extension
-SessionExt: SysExt
+SessionExt: SysExt {
+
+  // Web session lease timeout (cookie and HTTP API logins).  A new web
+  // session is created each time a user logins in through the HTTP
+  // authentication protocol.  The client may use a cookie or auth token to
+  // identify the session on subsequent HTTP requests.
+  webSessionTimeout: Duration 3hr
+
+  // Maximum number of all non-superuser sessions.  Super users can
+  // always create new sessions beyond this threshold.  After this limit
+  // is reached any attempt to login a new non-superuser session will
+  // return a HTTP 503 error.
+  maxSessions: Int 2500
+
+  // Maximum number of sessions for a single user account (both web and ui).
+  // Super users can always create new sessions beyond this threshold.
+  // After this limit is reached any attempt to login with a specific
+  // user account will return a HTTP 503 error.
+  maxSessionsPerUser: Int 500
+}

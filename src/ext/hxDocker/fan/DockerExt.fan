@@ -37,6 +37,7 @@ const class DockerExt : ExtObj
 ** DockerSettings
 **************************************************************************
 
+@Gen
 const class DockerSettings : Settings
 {
   ** Constructor
@@ -47,19 +48,13 @@ const class DockerSettings : Settings
   ** - `npipe:////./pipe/docker_engine` (Windows named pipe)
   ** - `unix:///var/run/docker.sock` (Unix domain socket)
   ** - `tcp://localhost:2375` (TCP/HTTP access)
-  @Setting { meta =
-    Str<|placeholder: "<host default>"
-        |>
-  }
-  const Str? dockerDaemon := null
+  @Gen @Setting { meta = "placeholder: \"<host default>\"" }
+  const Str? dockerDaemon
 
   ** Experimental.
   **
   ** Explicitly indicate the io/ directory to mount for this project.
-  @NoDoc @Setting { meta =
-    Str<|placeholder: "<project default>"
-        |>
-  }
-  const Str? ioDirMount := null
+  @NoDoc @Gen @Setting { meta = "placeholder: \"<project default>\"" }
+  const Str? ioDirMount
 }
 

@@ -69,27 +69,42 @@ To use this feature override the [fan.hx::Ext.houseKeepingFreq] which
 causes periodic callbacks to [fan.hx::Ext.onHouseKeeping].
 
 # Settings
-Every extension can be configured with a dict we call *ext settings*.  You
-can create a statically typed class for your setting:
-  1. Create a subclass of [fan.hx::Settings]
-  2. Override [fan.hx::Ext.settings] to covariantly return your type
+Every extension can be configured with a dict we call *ext settings*.
+The settings are tags on the ext's lib rec.  To define them:
+  1. Declare each setting as a slot of your ext spec
+  2. Create a subclass of [fan.hx::Settings] named after the spec
+     with `Settings` in place of `Ext` and tag it with `@Gen`
+  3. Override [fan.hx::Ext.settings] to covariantly return your type
+  4. Run `fan xeto gen-fan <lib>` to generate the Fantom fields
+
+The xeto spec is the master: each slot's type, default, and doc are
+generated into a Fantom field.  Use the `restart` meta for a setting
+that takes effect only after a restart.
 
 Here is an example:
 
-    const class TaskExt : Ext
+    // hx.task lib.xeto
+    TaskExt: Ext {
+
+      // Max threads for the task actor pool
+      maxThreads: Int <restart> 50
+    }
+
+    // TaskExt.fan
+    const class TaskExt : ExtObj
     {
       ** Settings record
       override TaskSettings settings() { super.settings }
     }
 
+    @Gen
     const class TaskSettings : Settings
     {
       ** Constructor
       new make(Dict d, |This| f) : super(d) { f(this) }
 
       ** Max threads for the task actor pool
-      @Setting { restart=true }
-      const Int maxThreads:= 50
+      @Gen @Setting { restart = true } const Int maxThreads := 50
     }
 
 The [fan.hx::Ext.onSettings] callback is invoked whenever the settings are modified.

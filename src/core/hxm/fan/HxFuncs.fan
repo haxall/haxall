@@ -411,8 +411,8 @@ const class HxFuncs
 
   ** Return grid of runtime xeto libs and current status:
   **  - name: library dotted name string
-  **  - libBasis: basis enumeration string
-  **  - libStatus: status enumeration string
+  **  - libBasis: basis string typed as `LibBasis`
+  **  - libStatus: status string typed as `LibStatus`
   **  - other cols subject to change
   @Api @Axon
   static Grid libs(Dict? opts := null)
@@ -474,8 +474,8 @@ const class HxFuncs
 
   ** Return grid of exts:
   **  - name: library dotted name string
-  **  - libBasis: basis enumeration string
-  **  - extStatus: status enumeration string
+  **  - libBasis: basis string typed as `LibBasis`
+  **  - extStatus: status string typed as `ExtStatus`
   **  - other cols subject to change
   @Api @Axon
   static Grid exts(Dict? opts := null)
@@ -634,7 +634,7 @@ const class HxFuncs
   **  - id: rec id
   **  - name: spec/func/instance name
   **  - rt: "spec", "func", or "instance"
-  **  - libStatus: "ok" or "err"
+  **  - libStatus: "ok" or "err" typed as `LibStatus`
   **  - err: compiler error messages if the rec is in error
   @Api @Axon { admin=true }
   static Grid companionStatus(Dict? opts := null)

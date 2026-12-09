@@ -18,5 +18,11 @@
 
   // Display text
   text: Text?
+
+  // Placeholder string for text inputs
+  placeholder: Text?
+
+  // Input should display with multiple lines
+  multiLine: Marker?
 }
 

@@ -209,7 +209,7 @@ const class SessionExt : ExtObj, ISessionExt
 ** Settings
 **************************************************************************
 
-@NoDoc
+@NoDoc @Gen
 const class SessionSettings : Settings
 {
   ** Constructor
@@ -219,26 +219,20 @@ const class SessionSettings : Settings
   ** session is created each time a user logins in through the HTTP
   ** authentication protocol.  The client may use a cookie or auth token to
   ** identify the session on subsequent HTTP requests.
-  @Setting
+  @Gen @Setting
   const Duration webSessionTimeout := 3hr
 
   ** Maximum number of all non-superuser sessions.  Super users can
   ** always create new sessions beyond this threshold.  After this limit
   ** is reached any attempt to login a new non-superuser session will
   ** return a HTTP 503 error.
-  @Setting
+  @Gen @Setting
   const Int maxSessions := 2500
 
   ** Maximum number of sessions for a single user account (both web and ui).
   ** Super users can always create new sessions beyond this threshold.
   ** After this limit is reached any attempt to login with a specific
   ** user account will return a HTTP 503 error.
-  @Setting
+  @Gen @Setting
   const Int maxSessionsPerUser := 500
-
-  // ** How long before a session will timeout. This usually applies to an
-  // ** inactive web session, but for token-based sessions this may be used
-  // ** to indicate how often to refresh the token.
-  // @Setting
-  // const Duration sessionTimeout := 1hr
 }

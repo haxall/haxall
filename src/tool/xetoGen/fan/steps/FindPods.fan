@@ -70,7 +70,7 @@ internal class FindPods : Step
   }
 
   ** Pattern to check for a BuildPod file
-  private static const Regex buildPattern := Regex<|Build\s+:\s+BuildPod\b|>
+  private static const Regex buildPattern := Regex<|Build\s+:\s+(build::)?BuildPod\b|>
 
   ** Is this build.fan file a BuildPod (instead of a BuildGroup)
   private Bool isBuildPod(File f)

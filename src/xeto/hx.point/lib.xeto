@@ -30,5 +30,19 @@ pragma: Lib <
 >
 
 // Point historization and writable extension
-PointExt: Ext
+PointExt: Ext {
+
+  // Historize the NA value for every point in the project the same
+  // as the `hisCollectNA` tag on a point
+  hisCollectNA: Marker?
+
+  // Disable the writable engine
+  disableWritables: Marker?
+
+  // Disable history collection
+  disableHisCollect: Marker?
+
+  // Simulate point values for demos
+  demoMode: Marker? <nodoc>
+}
 

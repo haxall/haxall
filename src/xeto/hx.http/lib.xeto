@@ -29,5 +29,33 @@ pragma: Lib <
 >
 
 // HTTP service handling
-HttpExt: SysExt
+HttpExt: SysExt {
+
+  // Public HTTP or HTTPS URI to use for URIs to this server.  This
+  // setting should be configured if running behind a proxy server
+  // where the local IP host or port isn't what is used for public
+  // access.  This URI must always address this machine and not
+  // another node in the cluster.
+  siteUri: Uri?
+
+  // IP address to bind to locally for HTTP/HTTPS ports
+  addr: Str? <restart>
+
+  // If false all traffic is handled in plaintext on `httpPort`.  If set
+  // to true, then all traffic is forced to use HTTPS on `httpsPort` and
+  // requests to `httpPort` are redirected.
+  httpsEnabled: Bool <restart> "false"
+
+  // Port for HTTP traffic
+  httpPort: Int <restart> 8080
+
+  // Port for HTTPS; only applicable if `httpsEnabled`
+  httpsPort: Int <restart> 443
+
+  // Max threads to allocate to service concurrent HTTP requests.
+  maxThreads: Int <restart> 500
+
+  // Disable showing exception stack trace for 500 internal server errors
+  disableErrTrace: Bool "false"
+}
 

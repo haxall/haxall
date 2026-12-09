@@ -11,29 +11,40 @@ using xeto
 using haystack
 
 **
-** Settings wraps a dict that maps tags to statically typed fields
-** for extension settings.  To use this API:
-**   1. Create subclass of Settings
-**   2. Annotate const instance fields with [@Setting](Setting)
-**   3. Create constructor with Dict and it-block callback
-**
-** The following coercions are supported:
-**   - Int field from Number tag
-**   - Duration field from Number tag
-**   - Bool field from Marker tag
+** Settings wraps an ext rec with statically typed fields.  The
+** settings are declared as slots of the ext spec.  The Fantom class
+** is tagged with '@Gen' and has an it-block constructor.  The
+** 'xeto gen-fan' tool maps 'FooSettings' to the 'FooExt' spec and
+** generates each field with its facet, type, and default.
 **
 ** Example:
 **
+**      // xeto
+**      ExampleExt: Ext {
+**
+**        // Max number of items
+**        limit: Int 99
+**
+**        // Timeout for each request
+**        timeout: Duration <restart> 3sec
+**      }
+**
+**      // fantom
+**      @Gen
 **      const class ExampleSettings : Settings
 **      {
-**        static new wrap(Dict d, |Str|? onErr := null) { create(ExampleRec#, d, onErr) }
-**
 **        new make(Dict d, |This| f) : super(d) { f(this) }
 **
-**        @Setting const Int limit := 99
+**        ** Max number of items
+**        @Gen @Setting
+**        const Int limit := 99
 **
-**        @Setting const Duration timeout := 3sec
+**        ** Timeout for each request
+**        @Gen @Setting { meta = "restart" }
+**        const Duration timeout := 3sec
 **      }
+**
+** Run 'fan xeto gen-fan <lib>' after each change to the spec.
 **
 @Js
 const class Settings : Dict
@@ -126,20 +137,12 @@ const class Settings : Dict
 @Js
 facet class Setting
 {
-  ** Is restart required before a change takes effect
-  @NoDoc const Bool restart
-
-  ** Text field place holder string
-  @NoDoc const Str? placeholder
-
   ** Meta data for the def encoded as a Trio string
   const Str meta := ""
 
   ** Decode into meta tag name/value pairs
   @NoDoc Void decode(|Str name, Obj val| f)
   {
-    if (restart) f("restart", Marker.val)
-    if (placeholder != null) f("placeholder", placeholder)
     if (!meta.isEmpty) TrioReader(meta.in).readDict.each |v, n| { f(n, v) }
   }
 }

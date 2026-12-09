@@ -18,6 +18,9 @@
   // Tags used for 3.1 det meta including rule ready and action UI
   defMeta: Dict?
 
+  // Marks an ext setting that takes effect only after a restart
+  restart: Marker?
+
   // Marks an `op` which reads the raw HTTP request itself instead of the
   // standard argument decoding.  The method rules are also delegated: the
   // op accepts any HTTP method rather than the GET/POST contract.  Such

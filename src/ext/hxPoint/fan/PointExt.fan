@@ -28,6 +28,9 @@ const class PointExt : ExtObj, IPointExt
     observables   = [writeMgr.observable]
   }
 
+  ** Settings record
+  override PointSettings settings() { super.settings }
+
   override Grid pointArray(Dict point) { writeMgr.array(point) }
 
   override Future pointWrite(Dict point, Obj? val, Int level, Obj who, Dict? opts := null) { writeMgr.write(point, val, level, who, opts) }
@@ -41,7 +44,7 @@ const class PointExt : ExtObj, IPointExt
   override const Observable[] observables
 
   ** Should we collect bad data as NA or just omit it
-  Bool hisCollectNA() { settings.has("hisCollectNA") }
+  Bool hisCollectNA() { settings.hisCollectNA }
 
   ** Start callback
   override Void onStart()
@@ -71,9 +74,9 @@ const class PointExt : ExtObj, IPointExt
       ]), #onEnumMetaEvent)
 
     // start up manager checks
-    if (settings.missing("disableWritables"))  writeMgr.start
-    if (settings.missing("disableHisCollect")) hisCollectMgr.start
-    if (settings.has("demoMode")) demoMgr.start
+    if (!settings.disableWritables)  writeMgr.start
+    if (!settings.disableHisCollect) hisCollectMgr.start
+    if (settings.demoMode) demoMgr.start
   }
 
   ** Stop callback
@@ -123,3 +126,30 @@ const class PointExt : ExtObj, IPointExt
   internal const DemoMgrActor demoMgr
 }
 
+**************************************************************************
+** PointSettings
+**************************************************************************
+
+@Gen
+const class PointSettings : Settings
+{
+  ** Constructor
+  new make(Dict d, |This| f) : super(d) { f(this) }
+
+  ** Historize the NA value for every point in the project the same
+  ** as the `hisCollectNA` tag on a point
+  @Gen @Setting
+  const Bool hisCollectNA := false
+
+  ** Disable the writable engine
+  @Gen @Setting
+  const Bool disableWritables := false
+
+  ** Disable history collection
+  @Gen @Setting
+  const Bool disableHisCollect := false
+
+  ** Simulate point values for demos
+  @NoDoc @Gen @Setting
+  const Bool demoMode := false
+}

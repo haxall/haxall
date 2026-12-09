@@ -31,5 +31,9 @@ pragma: Lib <
 >
 
 // API service handling
-ApiExt: SysExt
+ApiExt: SysExt {
+
+  // Disable including stack trace when requests raise an exception.
+  disableErrTrace: Bool "false"
+}
 
