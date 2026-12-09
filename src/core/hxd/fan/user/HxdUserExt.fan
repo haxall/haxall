@@ -27,9 +27,6 @@ const class HxdUserExt : ExtObj, IUserExt
   ** Session management
   ISessionExt sessions() { sys.session }
 
-  ** Settings record
-  override HxdUserSettings settings() { super.settings }
-
   ** Disable auth for loopback and auto-login with superuser
   const Bool noAuth := sys.config.has("noAuth")
 
