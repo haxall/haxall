@@ -330,6 +330,7 @@ notifications=Notifications
 off=Off
 ok=Ok
 old=Old
+oldBrowser=Browser is out of date: please update it so menus and popups display correctly
 on=On
 open=Open
 opening=Opening
