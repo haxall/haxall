@@ -450,6 +450,7 @@ stage=Stage
 stageAll=Stage All
 staged=Staged
 start=Start
+stations=Stations
 status=Status
 stone=Stone
 stop=Stop
@@ -544,6 +545,7 @@ week=Week
 weekdays=Weekdays
 weekend=Weekend
 width=Width
+wiresheet=Wiresheet
 woolly=Woolly
 
 working=Working
