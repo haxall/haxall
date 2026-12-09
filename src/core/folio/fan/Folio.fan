@@ -49,8 +49,10 @@ abstract const class Folio
   ** Ref prefix to make internal refs absolute (includes trailing colon)
   @NoDoc const Str? idPrefix
 
-  ** Block until all pending writes have been processed and written to disk
-  @NoDoc virtual This sync(Duration? timeout := null, Str? mgr := null) { this }
+  ** Block until all pending writes have been processed and written to
+  ** disk.  Use the 'sync' of a manager such as `his` to wait for its
+  ** writes only.
+  @NoDoc virtual This sync(Duration? timeout := null) { this }
 
   ** Get storage for passwords and other secrets
   abstract PasswordStore passwords()
@@ -72,6 +74,9 @@ abstract const class Folio
 
   ** Backup APIs
   abstract FolioBackup backup()
+
+  ** Commit pipeline APIs
+  @NoDoc abstract FolioCommits commits()
 
   ** History storage APIs
   @NoDoc abstract FolioHis his()

@@ -919,7 +919,7 @@ internal class CommitStream : TerminalStream
     // back pressure
     cx := (Context)this.cx
     count++
-    if (count % 100 == 0) cx.db.sync
+    if (count % 100 == 0) cx.db.commits.sync
 
     // async commit
     diff := data as Diff ?: throw Err("Expecting Diff, not $data.typeof")
@@ -928,9 +928,9 @@ internal class CommitStream : TerminalStream
 
   override Obj? onRun()
   {
-    // block until folio queues processed
+    // block until commits processed
     cx := (Context)this.cx
-    cx.db.sync
+    cx.db.commits.sync
 
     return Number(count)
   }

@@ -47,7 +47,9 @@ using folio
 // Actor Support
 //////////////////////////////////////////////////////////////////////////
 
-  Void sync(Duration? timeout := 30sec)
+  ** Block until this actor has processed its queued messages;
+  ** override if writes continue on other managers
+  override Void sync(Duration? timeout := null)
   {
     send(Msg(MsgId.sync)).get(timeout)
   }

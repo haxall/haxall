@@ -45,20 +45,7 @@ const class HxFolio : Folio
     this.backup     = BackupMgr(this)
     this.his        = HisMgr(this)
     this.file       = FileMgr(this)
-    this.mgrsByName = initMgrsByName
     disMgr.updateAll.get(null)
-  }
-
-  private Str:HxFolioMgr initMgrsByName()
-  {
-    ["debug":   debug,
-     "index":   index,
-     "store":   store,
-     "dis":     disMgr,
-     "stats":   stats,
-     "backup":  backup,
-     "file":    file,
-    ]
   }
 
 //////////////////////////////////////////////////////////////////////////
@@ -92,8 +79,8 @@ const class HxFolio : Folio
   ** File manager
   override const FileMgr file
 
-  ** Managers by name
-  internal const Str:HxFolioMgr mgrsByName
+  ** Commits are processed by the index
+  override FolioCommits commits() { index }
 
   ** Diagnostics to map to debug::DiagAttr (without dependency)
   FolioDiag[] diags() { stats.diags }
@@ -130,26 +117,31 @@ const class HxFolio : Folio
     store.blobs.flush
   }
 
-  override This sync(Duration? timeout := null, Str? mgr := null)
+  ** Block until every manager with queued writes is done.  Commits
+  ** and his writes are made by the index, which posts work on: store,
+  ** dis.
+  override This sync(Duration? timeout := null)
   {
-    msg := Msg(MsgId.sync)
-    if (mgr == null)
-      doSync(msg).get(timeout)
-    else
-      mgrsByName.getChecked(mgr).send(msg).get(timeout)
+    syncInOrder(timeout, [index, store, disMgr])
     return this
   }
 
   override protected FolioFuture doCloseAsync()
   {
-    msg := Msg(MsgId.close)
-    return FolioFuture(doSync(msg))
+    FolioFuture(sendInOrder(Msg(MsgId.close), [index, store]))
   }
 
-  private Future doSync(Msg msg)
+  ** Block until each manager is done, each after the ones before it
+  internal Void syncInOrder(Duration? timeout, HxFolioMgr[] mgrs)
   {
-    f := index.send(msg)
-    f = store.sendWhenComplete(f, msg)
+    sendInOrder(Msg(MsgId.sync), mgrs).get(timeout)
+  }
+
+  ** Send msg to each manager once the one before it is done
+  private Future sendInOrder(Msg msg, HxFolioMgr[] mgrs)
+  {
+    Future? f := null
+    mgrs.each |mgr| { f = f == null ? mgr.send(msg) : mgr.sendWhenComplete(f, msg) }
     return f
   }
 

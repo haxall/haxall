@@ -98,6 +98,35 @@ class MiscTest : WhiteboxTest
     close
   }
 
+  Void testMgrSync()
+  {
+    open
+
+    // busy mgr, blocks his sync, blocks commits sync
+    verifyMgrSync(folio.index,  true,  true)
+    verifyMgrSync(folio.store,  false, true)
+    verifyMgrSync(folio.disMgr, false, true)
+
+    close
+  }
+
+  private Void verifyMgrSync(HxFolioMgr busy, Bool his, Bool commits)
+  {
+    busy.send(Msg(MsgId.testSleep, 300ms))
+    verifyBlocked(folio.his, his)
+    verifyBlocked(folio.commits, commits)
+    verifyErr(TimeoutErr#) { folio.sync(50ms) }
+    folio.sync(2sec)
+  }
+
+  private Void verifyBlocked(FolioMgr mgr, Bool blocked)
+  {
+    if (blocked)
+      verifyErr(TimeoutErr#) { mgr.sync(50ms) }
+    else
+      mgr.sync(150ms)
+  }
+
   private Void verifySync(Str test, HxFolioMgr[] mgrs)
   {
     // setup

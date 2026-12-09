@@ -15,9 +15,10 @@ using hxStore
 **
 ** IndexMgr is responsible for the in-memory index of Recs.
 ** All changes to Rec and their lookup tables are handled by
-** the index actor.
+** the index actor.  It is the commits manager: a commit is made
+** here, then queues work on the store and dis managers.
 **
-internal const class IndexMgr : HxFolioMgr
+internal const class IndexMgr : HxFolioMgr, FolioCommits
 {
 
 //////////////////////////////////////////////////////////////////////////
@@ -68,6 +69,12 @@ internal const class IndexMgr : HxFolioMgr
   Future commit(Diff[] diffs) { send(Msg(MsgId.commit, diffs)) }
 
   Future hisWrite(Rec rec, HisItem[] items, Dict? opts, Obj? cxInfo) { send(Msg(MsgId.hisWrite, rec, Unsafe(items), opts, cxInfo)) }
+
+  ** Block until commits are done, and the work they queue on store and dis
+  override Void sync(Duration? timeout := null)
+  {
+    folio.syncInOrder(timeout, [this, folio.store, folio.disMgr])
+  }
 
   override Obj? onReceive(Msg msg)
   {

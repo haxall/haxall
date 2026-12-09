@@ -44,6 +44,8 @@ using haystack
     FolioFuture(CountFolioRes(0))
   }
 
+  @NoDoc override FolioCommits commits() { NilCommits(this) }
+
   @NoDoc override FolioHis his() { throw UnsupportedErr() }
 
   @NoDoc override FolioBackup backup() { throw UnsupportedErr() }

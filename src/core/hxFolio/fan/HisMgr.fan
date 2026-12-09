@@ -23,6 +23,12 @@ const class HisMgr : HxFolioMgr, FolioHis
   {
   }
 
+  ** Block until his writes are done; they are made by the index actor
+  override Void sync(Duration? timeout := null)
+  {
+    folio.syncInOrder(timeout, [folio.index])
+  }
+
   protected override Void doRead(FolioRec folioRec, Span? span, Dict? opts, |HisItem| f)
   {
     rec := (Rec)folioRec

@@ -17,6 +17,9 @@ mixin FolioMgr
   ** Get the folio database
   abstract Folio db()
 
+  ** Block until this manager's pending writes are done
+  abstract Void sync(Duration? timeout := null)
+
   ** Get the current [FolioContext] if one is installed
   FolioContext? folioCx() { FolioContext.cur(false) }
 

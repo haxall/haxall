@@ -129,7 +129,7 @@ class DisTest : AbstractFolioTest
   Void syncDis()
   {
     Actor.sleep(10ms)
-    folio.sync(null, "dis")
+    folio.commits.sync
   }
 
 
