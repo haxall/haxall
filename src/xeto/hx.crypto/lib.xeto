@@ -34,6 +34,6 @@ pragma: Lib <
 CryptoExt: SysExt <icon:"key-round"> {
 
   // Timeout for keystore actor messages
-  actorTimeout: Duration 1min
+  actorTimeout: Duration <nodoc> 1min
 }
 

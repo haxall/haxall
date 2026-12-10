@@ -35,6 +35,6 @@ pragma: Lib <
 ApiExt: SysExt <icon:"webhook"> {
 
   // Disable including stack trace when requests raise an exception.
-  disableErrTrace: Bool "false"
+  disableErrTrace: Bool <nodoc> "false"
 }
 

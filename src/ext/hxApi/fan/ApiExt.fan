@@ -56,7 +56,7 @@ const class ApiSettings : Settings
   new make(Dict d, |This| f) : super(d) { f(this) }
 
   ** Disable including stack trace when requests raise an exception.
-  @Gen @Setting
+  @NoDoc @Gen @Setting
   const Bool disableErrTrace := false
 }
 

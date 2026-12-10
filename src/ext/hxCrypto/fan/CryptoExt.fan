@@ -124,6 +124,6 @@ const class CryptoSettings : Settings
   new make(Dict d, |This| f) : super(d) { f(this) }
 
   ** Timeout for keystore actor messages
-  @Gen @Setting
+  @NoDoc @Gen @Setting
   const Duration actorTimeout := 1min
 }
