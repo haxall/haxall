@@ -9,8 +9,7 @@
 // Connector extension base type. Must define `connFeatures` meta tag.
 ConnExt: Ext <abstract> {
 
-  // Reference to a tuning configuration defined by a [hx.conn::ConnTuning] rec.
-  // See [hx.doc.haxall::ConnTuning#conntuning]
+  // Default tuning for the connectors as a `ConnTuning` rec
   connTuningRef: Ref? <of:ConnTuning>
 
   // Max threads for the connector's actor pool.  Adding more threads allows

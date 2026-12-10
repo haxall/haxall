@@ -208,8 +208,7 @@ const class ConnSettings : Settings
   ** Constructor
   new make(Dict d, |This| f) : super(d) { f(this) }
 
-  ** Reference to a tuning configuration defined by a [hx.conn::ConnTuning] rec.
-  ** See [hx.doc.haxall::ConnTuning#conntuning]
+  ** Default tuning for the connectors as a `ConnTuning` rec
   @Gen @Setting { meta = "of: @hx.conn::ConnTuning" }
   const Ref? connTuningRef
 
