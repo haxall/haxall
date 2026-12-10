@@ -14,6 +14,10 @@ using hx
 ** User Axon functions
 const class UserFuncs
 {
+  ** Read user rec Dict for current session user
+  @Api @Axon
+  static Dict userCur() { Context.cur.user.meta }
+
   ** Read the prefs of the current user, or empty dict if none
   @Api @Axon
   static Dict userPrefsRead()

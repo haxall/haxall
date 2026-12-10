@@ -16,6 +16,13 @@ using hx
 class UserFuncsTest : HxTest
 {
   @HxTestProj
+  Void testCur()
+  {
+    alice := addUser("alice", "a-pass", ["userRole":"op"])
+    verifyDictEq(evalAs(alice, "userCur()"), alice.meta)
+  }
+
+  @HxTestProj
   Void testPrefs()
   {
     alice := addUser("alice", "a-pass", ["userRole":"op"])

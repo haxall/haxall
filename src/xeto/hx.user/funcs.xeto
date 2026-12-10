@@ -8,6 +8,9 @@
 
 +Funcs {
 
+  // Read user rec Dict for current session user
+  userCur: Func { returns: Dict }
+
   // Read the prefs of the current user, or an empty dict if there
   // are none.  Each top-level key of the prefs is owned by one feature
   // such as "editor" or "hotkeys".
