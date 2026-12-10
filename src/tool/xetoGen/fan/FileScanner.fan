@@ -175,16 +175,23 @@ internal class FileScanner
   }
 
   ** Resolve the ext spec for a settings type: FooSettings maps
-  ** to the FooExt spec, else to the libExt of the pod's lib
+  ** to the FooExt spec, else to the libExt of the pod's lib, else
+  ** to a +FooExt mixin that adds settings to an ext of another lib
   private Spec? extSpec(Str typeName)
   {
     if (!typeName.endsWith("Settings")) return null
     name := typeName[0..<-"Settings".size] + "Ext"
-    return pod.libs.eachWhile |lib| { lib.type(name, false) } ?: pod.libs.eachWhile |lib|
-    {
-      ext := lib.meta["libExt"]?.toStr
-      return ext == null ? null : lib.type(XetoUtil.qnameToName(ext), false)
-    }
+    Spec? spec := pod.libs.eachWhile |lib| { lib.type(name, false) }
+    if (spec == null) spec = pod.libs.eachWhile |lib| { libExt(lib) }
+    if (spec == null) spec = pod.libs.eachWhile |lib| { lib.mixins.get(name, false) }
+    return spec
+  }
+
+  ** Ext spec of the lib's libExt meta or null
+  private static Spec? libExt(Lib lib)
+  {
+    ext := lib.meta["libExt"]?.toStr
+    return ext == null ? null : lib.type(XetoUtil.qnameToName(ext), false)
   }
 
 //////////////////////////////////////////////////////////////////////////

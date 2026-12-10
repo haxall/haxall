@@ -479,6 +479,36 @@ class GenFanTest : Test
     verifyEq(genTemp(xeto, src), expect)
   }
 
+  ** A Settings class maps to a mixin of an ext of another lib and
+  ** has only the mixin's own slots
+  Void testSettingsMixin()
+  {
+    xeto := [
+      "pragma: Lib < version: \"0.0.0\", depends: { { lib:\"sys\" }, { lib:\"hx\" }, { lib:\"hx.user\" } } >",
+      "+UserExt {",
+      "  // Max resets",
+      "  maxResets: Int 3",
+      "}",
+      ].join("\n")
+    src := [
+      "@Gen",
+      "const class UserSettings : Settings",
+      "{",
+      "  @Gen @Setting const Int maxResets := 5",
+      "}",
+      ].join("\n")
+    expect := [
+      "@Gen",
+      "const class UserSettings : Settings",
+      "{",
+      "  ** Max resets",
+      "  @Gen @Setting",
+      "  const Int maxResets := 3",
+      "}",
+      ].join("\n")
+    verifyEq(genTemp(xeto, src), expect)
+  }
+
   ** Field retype keeps facet and initializer lines of a
   ** declaration spanning multiple lines
   Void testFieldMultiLine()
