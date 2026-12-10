@@ -39,6 +39,41 @@ class MountFileTest : HxTest
   }
 
 //////////////////////////////////////////////////////////////////////////
+// UserMount
+//////////////////////////////////////////////////////////////////////////
+
+  ** UserMount lets a user access only their own dir and su every dir
+  @HxTestProj
+  Void testUserMount()
+  {
+    alice := addUser("alice", "a-pass", ["userRole":"op"])
+    bob   := addUser("bob",   "b-pass", ["userRole":"admin"])
+    su    := addUser("sam",   "s-pass", ["userRole":"su"])
+
+    // alice reads and writes her own dir
+    setupContext(makeContext(alice))
+    write(`/user/alice/a.txt`, "alice")
+    verifyEq(readStr(`/user/alice/a.txt`), "alice")
+
+    // bob cannot see or write alice's files, even as admin
+    setupContext(makeContext(bob))
+    write(`/user/bob/b.txt`, "bob")
+    verifyEq(file(`/user/alice/a.txt`).exists, false)
+    verifyErr(PermissionErr#) { write(`/user/alice/x.txt`, "x") }
+
+    // su may access every dir
+    setupContext(makeContext(su))
+    verifyEq(readStr(`/user/alice/a.txt`), "alice")
+    verifyEq(readStr(`/user/bob/b.txt`), "bob")
+  }
+
+  private File file(Uri uri) { Context.cur.sys.file.resolve(uri) }
+
+  private Void write(Uri uri, Str s) { file(uri).out.print(s).close }
+
+  private Str readStr(Uri uri) { file(uri).readAllStr }
+
+//////////////////////////////////////////////////////////////////////////
 // LibMount
 //////////////////////////////////////////////////////////////////////////
 
@@ -119,3 +154,4 @@ class MountFileTest : HxTest
   }
 
 }
+
