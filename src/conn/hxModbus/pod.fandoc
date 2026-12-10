@@ -70,6 +70,9 @@ Modbus convention:
 Ping [#ping]
 ============
 A valid 'ping' register is required in order to test connectivity to slave.
+It is read on every open, so a conn through a TCP-to-RTU gateway reports
+down when the slave behind the gateway does not answer, even though the
+gateway accepts the socket.
 
 Data Type [#data]
 =================
