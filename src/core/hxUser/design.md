@@ -1,7 +1,17 @@
 # hxUser
 
 Haxall's implementation of the `hx.user` ext: users and passwords in
-the runtime folio, login pages, and the auth pipeline.
+the runtime folio, login pages, and the auth pipeline.  It also binds
+the `hx.user` funcs that every runtime shares.
+
+## Funcs
+
+`UserFuncs` runs on every runtime, so it uses only `Context` and
+`IUserExt`, never `UserExt`.
+
+The prefs of a user are one xeto dict in "/user/{username}/prefs.xeto"
+of the file system.  The `/user/` mount allows only the owner and su,
+so the funcs need no access checks of their own.
 
 ## Imports
 

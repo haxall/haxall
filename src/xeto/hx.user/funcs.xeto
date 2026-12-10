@@ -1,0 +1,20 @@
+//
+// Copyright (c) 2026, SkyFoundry LLC
+// Licensed under the Academic Free License version 3.0
+//
+// History:
+//   10 Dec 2026  Brian Frank  Creation
+//
+
++Funcs {
+
+  // Read the prefs of the current user, or an empty dict if there
+  // are none.  Each top-level key of the prefs is owned by one feature
+  // such as "editor" or "hotkeys".
+  userPrefsRead: Func { returns: Dict }
+
+  // Write the prefs of the current user.  The dict replaces all of
+  // the current prefs.  Return the prefs.
+  userPrefsWrite: Func <sideEffects> { prefs: Dict, returns: Dict }
+
+}
