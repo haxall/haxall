@@ -162,16 +162,21 @@ const abstract class Mount
 // Security
 //////////////////////////////////////////////////////////////////////////
 
+  ** Standard file access checks for this mount
   FileAccess fileAccess() { ext.fileAccess(this) }
 
-  protected virtual Bool precheckAllowed(Uri uri, Str mode) { true }
+  ** Can the user of the context access the mount relative uri.  The
+  ** mode has "r" to read and "w" to write.  The default is the
+  ** standard checks of `fileAccess`; a mount with a rule of its own
+  ** overrides this.
+  virtual Bool allowed(Uri uri, Str mode) { fileAccess.allowed(uri, mode) }
 
   ** Check access to the mount relative uri.  A refused read returns
   ** false so the file resolves as nonexistent and stays hidden, but a
   ** refused write is a PermissionErr
   protected Bool checkAccess(Uri uri, Str mode)
   {
-    if (fileAccess.allowed(uri, mode)) return true
+    if (allowed(uri, mode)) return true
     if (mode.contains("w")) throw PermissionErr("Cannot write file: ${mountAbs(uri)}")
     return false
   }

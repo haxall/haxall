@@ -50,12 +50,11 @@ const class LocalMount : WrapMount
 
   override File[] list(Uri uri)
   {
-    access := this.fileAccess
     acc := File[,]
     resolve(uri).list.each |file|
     {
       fileRel := file.uri.relTo(localRoot.uri)
-      if (!access.allowed(fileRel, "r")) return
+      if (!allowed(fileRel, "r")) return
       acc.add(ext.resolve(mountAbs(fileRel)))
     }
     return acc

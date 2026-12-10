@@ -28,14 +28,14 @@ const class FileAccess
   ** Return true if the file extension of the uri is in the whitelist
   virtual Bool whitelisted(Uri uri) { true }
 
+  ** Standard checks of access to the mount relative uri: the override
+  ** of the context, then superuser, admin and the grants of the user.
+  ** The mode has "r" to read and "w" to write.
   virtual Bool allowed(Uri uri, Str mode)
   {
     // check if context has an override for checking access
     res := checkOverride(uri, mode)
     if (res != null) return res
-
-    // do custom mount accessibility checks before standard file access filters
-    if (!mount.precheckAllowed(uri, mode)) return false
 
     // superuser has access to every file
     if (user.isSu) return true

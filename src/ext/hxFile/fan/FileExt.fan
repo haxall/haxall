@@ -69,6 +69,7 @@ internal const class RootMount : DynamicMount
       libMount,
       podMount,
       recMount,
+      userMount,
     ]
   }
 
@@ -102,6 +103,16 @@ internal const class RootMount : DynamicMount
     RecMount(ext, Etc.dict2(
       "mountPoint", `/rec/`,
       "frozen",     Marker.val
+    ))
+  }
+
+  private UserMount userMount()
+  {
+    dir := rt.sys.varDir.plus(`user/data/`).create
+    return UserMount(ext, Etc.dict3(
+      "mountPoint", `/user/`,
+      "localPath",   dir.uri,
+      "frozen",      Marker.val
     ))
   }
 
