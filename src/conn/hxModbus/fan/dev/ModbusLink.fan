@@ -218,6 +218,9 @@ using hxPlatformSerial
     catch (Err err)
     {
 // echo("# [$Time.now] [Err] $err.msg")
+      down := toDownErr(dev, err)
+      if (down != null) throw down
+
       ex := Err("${err.msg} [${block.regs.first.addr} count=${block.size}]", err)
       block.resolveErr(ex)
 
@@ -239,31 +242,47 @@ using hxPlatformSerial
 
     master.quietTime = dev.frameDelay
     master.responseTimeout = dev.writeTimeout
-    master.withTrace(dev.log)
+    try
     {
-      if (type == ModbusAddrType.coil)
+      master.withTrace(dev.log)
       {
-        if (dev.forceMultiCoils) master.writeCoils(dev.slave, addr, [(Bool)val])
-        else master.writeCoil(dev.slave, addr, val)
-      }
-      else
-      {
-        if (reg.scale != null) val = reg.scale.inverse(val)
-        regs := reg.data.toRegs(val)
-
-        if (reg.data is ModbusBitData)
+        if (type == ModbusAddrType.coil)
         {
-          bit := (ModbusBitData)reg.data
-          cur := master.readHoldingRegs(dev.slave, addr, reg.data.size).first
-          regs[0] = val==true ? cur.or(bit.mask) : cur.and(bit.mask.not)
+          if (dev.forceMultiCoils) master.writeCoils(dev.slave, addr, [(Bool)val])
+          else master.writeCoil(dev.slave, addr, val)
         }
+        else
+        {
+          if (reg.scale != null) val = reg.scale.inverse(val)
+          regs := reg.data.toRegs(val)
 
-        if (regs.size == 1 && !dev.forceMultiRegs) master.writeHoldingReg(dev.slave, addr, regs.first)
-        else master.writeHoldingRegs(dev.slave, addr, regs)
+          if (reg.data is ModbusBitData)
+          {
+            bit := (ModbusBitData)reg.data
+            cur := master.readHoldingRegs(dev.slave, addr, reg.data.size).first
+            regs[0] = val==true ? cur.or(bit.mask) : cur.and(bit.mask.not)
+          }
+
+          if (regs.size == 1 && !dev.forceMultiRegs) master.writeHoldingReg(dev.slave, addr, regs.first)
+          else master.writeHoldingRegs(dev.slave, addr, regs)
+        }
       }
     }
+    catch (Err err) throw toDownErr(dev, err) ?: err
 
     return null
+  }
+
+  ** Gateway exceptions 10 and 11 mean the gateway could not reach the
+  ** slave, not that the slave rejected the request, so they fail the conn
+  ** as down rather than fault one block or write. The exception response
+  ** is a whole frame, so the link stays up for the other slaves on it.
+  ** Return null if err is not a gateway exception.
+  private static DownErr? toDownErr(ModbusDev dev, Err err)
+  {
+    x := err as ModbusExceptionErr
+    if (x == null || (x.code != 10 && x.code != 11)) return null
+    return DownErr("${x.msg} [slave=${dev.slave}]", x)
   }
 
 //////////////////////////////////////////////////////////////////////////
