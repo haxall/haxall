@@ -18,9 +18,9 @@ using folio
 **
 ** User library authentication pipeline.
 **
-internal class HxdUserAuth
+internal class UserAuth
 {
-  new make(HxdUserExt ext, WebReq req, WebRes res, Dict? opts := null)
+  new make(UserExt ext, WebReq req, WebRes res, Dict? opts := null)
   {
     this.ext = ext
     this.req = req
@@ -28,7 +28,7 @@ internal class HxdUserAuth
     this.skipLogin = opts != null && opts.has("skipLogin")
   }
 
-  const HxdUserExt ext
+  const UserExt ext
 
   WebReq req { private set }
 
@@ -115,7 +115,7 @@ internal class HxdUserAuth
   {
     // if the Authorization header specified use standard auth pipeline
     if (req.headers.containsKey("Authorization"))
-      return HxdUserAuthServerContext(ext).onService(req, res)
+      return UserAuthServerContext(ext).onService(req, res)
 
     // auto login superuser for testing
     if (ext.noAuth && req.remoteAddr.isLoopback)
@@ -168,14 +168,14 @@ internal class HxdUserAuth
 }
 
 **************************************************************************
-** HxdUserAuthServerContext
+** UserAuthServerContext
 **************************************************************************
 
-internal class HxdUserAuthServerContext : AuthServerContext
+internal class UserAuthServerContext : AuthServerContext
 {
-  new make(HxdUserExt ext) { this.ext = ext }
+  new make(UserExt ext) { this.ext = ext }
 
-  const HxdUserExt ext
+  const UserExt ext
 
   override Log log() { ext.log }
 
@@ -184,7 +184,7 @@ internal class HxdUserAuthServerContext : AuthServerContext
     user := ext.read(username, false)
     if (user == null) return AuthUser.genFake(username)
 
-    msg := HxdUserUtil.dictToAuthMsg(user.meta->userAuth)
+    msg := UserUtil.dictToAuthMsg(user.meta->userAuth)
     return AuthUser(user.username, msg)
   }
 

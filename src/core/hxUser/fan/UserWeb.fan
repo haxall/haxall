@@ -14,11 +14,11 @@ using hx
 **
 ** User library web servicing
 **
-const class HxdUserWeb : ExtWeb
+const class UserWeb : ExtWeb
 {
-  new make(HxdUserExt ext) : super(ext) { this.ext = ext }
+  new make(UserExt ext) : super(ext) { this.ext = ext }
 
-  const override HxdUserExt ext
+  const override UserExt ext
 
   override Void onService()
   {
@@ -110,7 +110,7 @@ const class HxdUserWeb : ExtWeb
 
   private Void onAuth()
   {
-    HxdUserAuthServerContext(ext).onService(req, res)
+    UserAuthServerContext(ext).onService(req, res)
   }
 
 //////////////////////////////////////////////////////////////////////////

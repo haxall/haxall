@@ -58,7 +58,7 @@ class ExtTest : HxTest
     // hx. reserved prefix routes by last name
     verifyEq(ExtWeb.toRouteName("hx.api"),      "api")
     verifyEq(ExtWeb.toRouteName("hx.shell"),    "shell")
-    verifyEq(ExtWeb.toRouteName("hx.hxd.user"), "user")
+    verifyEq(ExtWeb.toRouteName("hx.user"), "user")
 
     // all other libs route by full dotted name
     verifyEq(ExtWeb.toRouteName("axon"),        "axon")

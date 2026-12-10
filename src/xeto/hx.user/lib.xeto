@@ -7,7 +7,6 @@
 //
 
 pragma: Lib <
-  nodoc
   doc: "Authentication and user management"
   version: BuildVar "hx.version"
   depends: {
@@ -24,9 +23,10 @@ pragma: Lib <
     type: BuildVar "hx.vcs.type"
     uri:  BuildVar "hx.vcs.uri"
   }
-  libExt: HxdUserExt
+  hxSysOnly
+  libExt: UserExt
 >
 
 // Authentication and user management
-HxdUserExt: SysExt
+UserExt: SysExt <icon:"users">
 

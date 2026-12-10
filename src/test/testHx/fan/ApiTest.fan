@@ -871,7 +871,7 @@ abstract class ApiTest : HxTest
   ** Re-dispatches to another ext's WebMod by rewriting req.mod/modBase
   private Void verifyExtOp()
   {
-    // routes to hxd::HxdUserWeb which serves login.css
+    // routes to hxUser::UserWeb which serves login.css
     wc := c.toWebClient(`ext/user/login.css`)
     setVersionHeader(wc)
     wc.writeReq; wc.readRes
@@ -882,7 +882,7 @@ abstract class ApiTest : HxTest
     wc.close
     trace(wc, null, resBody)
 
-    // the delegate sees its own modRel: HxdUserWeb 404s an unknown route
+    // the delegate sees its own modRel: UserWeb 404s an unknown route
     verifyEq(webCode(`ext/user/notARoute`), 404)
 
     // unknown ext route is 404

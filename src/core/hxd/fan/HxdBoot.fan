@@ -71,7 +71,7 @@ class HxdBoot : HxSysBoot
       "hx.file",
       "hx.hxd.his",
       "hx.hxd.proj",
-      "hx.hxd.user",
+      "hx.user",
     ]
   }
 

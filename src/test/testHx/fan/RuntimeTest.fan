@@ -58,7 +58,7 @@ class RuntimeTest : HxTest
     }
     initExpectFromBoot()
     expectExts := ["hx.api", "hx.crypto", "hx.file",
-      "hx.hxd.his", "hx.http", "hx.hxd.user", "hx.hxd.proj", "hx.session"]
+      "hx.hxd.his", "hx.http", "hx.user", "hx.hxd.proj", "hx.session"]
 
     // verify initial state
     verifyEq(p.name, boot.name)
@@ -79,7 +79,7 @@ class RuntimeTest : HxTest
     // verify system required libs
     verifySame(p.sys.crypto.spec.lib, p.ns.lib("hx.crypto"))
     verifySame(p.sys.http.spec.lib,   p.ns.lib("hx.http"))
-    verifySame(p.sys.user.spec.lib,   p.ns.lib("hx.hxd.user"))
+    verifySame(p.sys.user.spec.lib,   p.ns.lib("hx.user"))
     verifySame(p.sys.proj.spec.lib,   p.ns.lib("hx.hxd.proj"))
     verifySame(p.sys.proj.get(p.name), p)
     verifySame(p.sys.proj.list, Proj#.emptyList)

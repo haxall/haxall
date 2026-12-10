@@ -31,11 +31,11 @@ class FindPodsTest : Test
     verifyLibs(ast.pod("hxTask"), ["hx.task"])
 
     // hxd binds to multiple libs
-    verifyLibs(ast.pod("hxd"), ["hx.hxd.his", "hx.hxd.proj", "hx.hxd.user"])
+    verifyLibs(ast.pod("hxd"), ["hx.hxd.his", "hx.hxd.proj"])
 
     // lookup pod by lib name
     verifySame(ast.podForLib("hx.comps"), pod)
-    verifySame(ast.podForLib("hx.hxd.user"), ast.pod("hxd"))
+    verifySame(ast.podForLib("hx.hxd.proj"), ast.pod("hxd"))
 
     // bad lookups
     verifyEq(ast.pod("badPod", false), null)
@@ -52,7 +52,7 @@ class FindPodsTest : Test
     verifyEq(ast.pods.first.podName, "hxComps")
 
     // multi-lib pod matched by any of its libs
-    ast = scan(["hx.hxd.user"]).ast
+    ast = scan(["hx.hxd.proj"]).ast
     verifyEq(ast.pods.size, 1)
     verifyEq(ast.pods.first.podName, "hxd")
 

@@ -12,6 +12,7 @@ using haystack
 using folio
 using hx
 using hxm
+using hxUser
 
 **
 ** Haxall daemon HxTest service provider implementation
@@ -63,7 +64,7 @@ class HxdTestSpi : HxTestSpi
 
   override HxUser addUser(Str user, Str pass, Str:Obj? tags)
   {
-    HxdUserUtil.addUser(test.proj.db, user, pass, tags)
+    UserUtil.addUser(test.proj.db, user, pass, tags)
   }
 
   override Context makeContext(User? user)

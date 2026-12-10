@@ -43,14 +43,14 @@ class Build : BuildPod
                "hxm @{hx.depend}",
                "hxFolio @{hx.depend}",
                "hxUtil @{hx.depend}",
+               "hxUser @{hx.depend}",
               ]
-    srcDirs = [`fan/`, `fan/user/`]
-    resDirs = [`locale/`, `res/`]
+    srcDirs = [`fan/`]
     docApi  = false
 
     index = [
       "hx.cli": "hxd::RunCli",
-      "xeto.bindings": ["hx.hxd.his", "hx.hxd.proj", "hx.hxd.user"]
+      "xeto.bindings": ["hx.hxd.his", "hx.hxd.proj"]
     ]
   }
 }

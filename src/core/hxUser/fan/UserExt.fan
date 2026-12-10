@@ -19,10 +19,10 @@ using hxm
 **
 ** User athentication and session management
 **
-const class HxdUserExt : ExtObj, IUserExt
+const class UserExt : ExtObj, IUserExt
 {
   ** Web servicing
-  override const HxdUserWeb web := HxdUserWeb(this)
+  override const UserWeb web := UserWeb(this)
 
   ** Session management
   ISessionExt sessions() { sys.session }
@@ -41,7 +41,7 @@ const class HxdUserExt : ExtObj, IUserExt
   private const AtomicRef cookieNameRef := AtomicRef()
 
 //////////////////////////////////////////////////////////////////////////
-// HxdUserService
+// UserService
 //////////////////////////////////////////////////////////////////////////
 
   ** Lookup a user by Ref id, Str username or Filter.  If not found
@@ -67,7 +67,7 @@ const class HxdUserExt : ExtObj, IUserExt
   override Context? authenticate(WebReq req, WebRes res, Runtime rt, Dict? opts := null)
   {
     // authenticate to get a session
-    session := HxdUserAuth(this, req, res, opts).authenticate
+    session := UserAuth(this, req, res, opts).authenticate
     if (session == null) return null
 
     // create a context and install it into current actor if the user has access

@@ -37,6 +37,7 @@ class Build : BuildPod
                "hx @{hx.depend}",
                "hxm @{hx.depend}",
                "hxd @{hx.depend}",
+               "hxUser @{hx.depend}",
                "hxFolio @{hx.depend}"]
     srcDirs = [`fan/`, `test/`]
     resDirs = [`lib/stub/`]

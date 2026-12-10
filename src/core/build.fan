@@ -32,6 +32,7 @@ class Build : BuildGroup
       `hxStore/build.fan`,
       `hxFolio/build.fan`,
       `hxm/build.fan`,
+      `hxUser/build.fan`,
       `hxd/build.fan`,
     ]
   }

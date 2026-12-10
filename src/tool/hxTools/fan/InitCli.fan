@@ -14,6 +14,7 @@ using folio
 using hx
 using hxd
 using hxm
+using hxUser
 using hxFolio
 
 internal class InitCli : HxCli
@@ -185,12 +186,12 @@ internal class InitCli : HxCli
     if (rec == null)
     {
       log.info("Create su [$suUser.toCode]")
-      HxdUserUtil.addUser(proj.db, suUser, suPass, ["userRole":"su"])
+      UserUtil.addUser(proj.db, suUser, suPass, ["userRole":"su"])
     }
     else
     {
       log.info("Update su $suUser.toCode")
-      HxdUserUtil.updatePassword(proj.db, rec, suPass)
+      UserUtil.updatePassword(proj.db, rec, suPass)
     }
   }
 
