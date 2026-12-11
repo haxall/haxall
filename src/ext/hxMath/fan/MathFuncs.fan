@@ -142,7 +142,7 @@ const class MathFuncs
   @Api @Axon static Number toRadians(Number val) { Number(val.toFloat.toRadians) }
 
 //////////////////////////////////////////////////////////////////////////
-// Folding Functions
+// Statistics
 //////////////////////////////////////////////////////////////////////////
 
   ** Fold a sample of numbers into their standard average or arithmetic
@@ -303,6 +303,120 @@ const class MathFuncs
     return fold
   }
 
+  ** Compute the z-score (standard score) for each number cell of a grid:
+  **
+  **     z = (x - mean) / s
+  **
+  ** Where the mean and *sample* standard deviation `s` are computed
+  ** independently for each column.  Also see [standardDeviation()].
+  ** If the grid has a `ts` column, then it is passed thru.  The result
+  ** has the same rows, columns, and meta as the input grid.  In addition
+  ** the meta of each value column is updated with these tags:
+  **   - `mean`: mean of the column
+  **   - `stdDev`: sample standard deviation of the column
+  **
+  ** The result numbers have no unit.  Null cells are skipped.  If a
+  ** column contains NA, then its mean, standard deviation, and every
+  ** non-null cell is NA.  If the standard deviation of a column is
+  ** zero or undefined, then every cell is null.
+  **
+  ** Example:
+  **
+  **     [{v0:4}, {v0:2}, {v0:5}, {v0:8}, {v0:6}].toGrid.zscore
+  **
+  **     >>> -0.447, -1.342, 0, 1.342, 0.447
+  @Api @Axon
+  static Grid zscore(Grid grid)
+  {
+    MathColTransform.zscore(grid)
+  }
+
+  ** Given a grid of x, y coordinates compute the best fit linear
+  ** regression equation using the ordinary least squares method.
+  ** The first column of the grid is used for `x` and the second
+  ** column is `y`.  Any rows without a Number for both x and y
+  ** are skipped.  Any special Numbers (infinity/NaN) are skipped.
+  **
+  ** Options:
+  **   - `x`: column name to use for x if not first column
+  **   - `y`: column name to use for y if not second column
+  **
+  ** The resulting linear equation is:
+  **
+  **     yᵢ = mxᵢ + b
+  **
+  ** The equation is returned as a dictionary with these keys:
+  **   - `m`: slope of the best fit regression line
+  **   - `b`: intercept of the best fit regression line
+  **   - `r2`:  R² coefficient of determination as a number between
+  **     1.0 (perfect correlation) and 0.0 (no correlation)
+  **   - `xmin`: minimum value of x variable in sample data
+  **   - `xmax`: maximum value of x variable in sample data
+  **   - `ymin`: minimum value of y variable in sample data
+  **   - `ymax`: maximum value of y variable in sample data
+  **
+  ** Also see [matrixFitLinearRegression()] to compute a multiple linear
+  ** regression.
+  **
+  ** Example:
+  **
+  **     data: [{x:1, y:2},
+  **            {x:2, y:4},
+  **            {x:4, y:4},
+  **            {x:6, y:5}].toGrid
+  **      fitLinearRegression(data)
+  **
+  **      >>> {m:0.4915, b: 2.1525, r2: 0.7502}
+  @Api @Axon
+  static Dict fitLinearRegression(Grid grid, Dict? opts := null)
+  {
+    // transform grid into point list, which calculates our x, y means
+    points := MathPointList(grid, opts)
+    xmean := points.xmean
+    ymean := points.ymean
+
+    // solve for best fit linear regression
+    //  sumxy  = Σ (xᵢ - xmean) (yᵢ - ymean)
+    //  sumx2  = Σ (xᵢ - xmean)²
+    //  m      = sumxy / sumx2
+    //  b      = ymean - m*xmean
+    sumxy := 0f
+    sumx2 := 0f
+    xmin  := Float.posInf; xmax  := Float.negInf
+    ymin  := Float.posInf; ymax  := Float.negInf
+    points.each |pt|
+    {
+      xdiff := pt.x - xmean
+      ydiff := pt.y - ymean
+      sumxy += xdiff * ydiff
+      sumx2 += xdiff * xdiff
+      xmin = xmin.min(pt.x); xmax = xmax.max(pt.x)
+      ymin = ymin.min(pt.y); ymax = ymax.max(pt.y)
+    }
+    m := sumxy / sumx2
+    b := ymean - (m * xmean)
+
+    // solve for coefficient of determination
+    //   SStot = Σ (yᵢ - ymean)²
+    //   SSerr = Σ (yᵢ - yᵣ)²
+    //   R²    = 1 - SSerr / SStot
+    SStot := 0f
+    SSerr := 0f
+    points.each |pt|
+    {
+      yrdiff := pt.y - (m*pt.x + b)
+      ymdiff := pt.y - ymean
+      SStot += ymdiff * ymdiff
+      SSerr += yrdiff * yrdiff
+    }
+    r2 := 1f - SSerr/SStot
+
+    // return {m, b, r2} dict
+    return Etc.makeDict(["m": Number(m), "b": Number(b), "r2":Number(r2),
+                         "xmin": Number(xmin), "xmax": Number(xmax),
+                         "ymin": Number(ymin), "ymax": Number(ymax)])
+  }
+
 //////////////////////////////////////////////////////////////////////////
 // Matrix
 //////////////////////////////////////////////////////////////////////////
@@ -402,94 +516,86 @@ const class MathFuncs
   }
 
 //////////////////////////////////////////////////////////////////////////
-// Regression
+// Calculus
 //////////////////////////////////////////////////////////////////////////
 
-  ** Given a grid of x, y coordinates compute the best fit linear
-  ** regression equation using the ordinary least squares method.
-  ** The first column of the grid is used for `x` and the second
-  ** column is `y`.  Any rows without a Number for both x and y
-  ** are skipped.  Any special Numbers (infinity/NaN) are skipped.
+  ** Integrate each value column of a time series grid over time.
+  ** The grid must have a `ts` column of DateTimes; every other column
+  ** is integrated independently using its own non-null samples.  Each
+  ** cell is the area under the curve between the previous sample and
+  ** that row, with time measured in hours.  The result has the same
+  ** rows, columns, and meta as the input grid.
   **
   ** Options:
-  **   - `x`: column name to use for x if not first column
-  **   - `y`: column name to use for y if not second column
+  **   - `cumulative`: marker to return the running total instead of
+  **     the area of each interval
+  **   - `method`: "trap" for trapezoid or "rect" for rectangle where
+  **     the previous sample is held.  The default is "rect" for Bool
+  **     columns and columns with a `hisMode` of "cov", otherwise "trap".
+  **   - `unit`: unit name to use for the result
   **
-  ** The resulting linear equation is:
+  ** The result unit is the unit of the column multiplied by hours
+  ** using the same rules as the `*` operator.  Bools are integrated
+  ** as zero and one.
   **
-  **     yᵢ = mxᵢ + b
+  ** Null cells are skipped.  An NA cell results in NA, then integration
+  ** restarts with the next sample; a cumulative total continues from
+  ** its last value.  The first sample of a column is null, or zero if
+  ** cumulative.  It is an error to integrate a column with a `hisMode`
+  ** of "consumption".
   **
-  ** The equation is returned as a dictionary with these keys:
-  **   - `m`: slope of the best fit regression line
-  **   - `b`: intercept of the best fit regression line
-  **   - `r2`:  R² coefficient of determination as a number between
-  **     1.0 (perfect correlation) and 0.0 (no correlation)
-  **   - `xmin`: minimum value of x variable in sample data
-  **   - `xmax`: maximum value of x variable in sample data
-  **   - `ymin`: minimum value of y variable in sample data
-  **   - `ymax`: maximum value of y variable in sample data
+  ** Examples:
   **
-  ** Also see [matrixFitLinearRegression()] to compute a multiple linear
-  ** regression.
+  **     // input data (dates ignored)
+  **     ts,    v0
+  **     00:00, 10kW
+  **     00:15, 20kW
+  **     00:30, 20kW
   **
-  ** Example:
-  **
-  **     data: [{x:1, y:2},
-  **            {x:2, y:4},
-  **            {x:4, y:4},
-  **            {x:6, y:5}].toGrid
-  **      fitLinearRegression(data)
-  **
-  **      >>> {m:0.4915, b: 2.1525, r2: 0.7502}
+  **     integral(grid)                  // null, 3.75kWh, 5kWh
+  **     integral(grid, {cumulative})    // 0kWh, 3.75kWh, 8.75kWh
+  **     integral(grid, {method:"rect"}) // null, 2.5kWh, 5kWh
   @Api @Axon
-  static Dict fitLinearRegression(Grid grid, Dict? opts := null)
+  static Grid integral(Grid grid, Dict? opts := null)
   {
-    // transform grid into point list, which calculates our x, y means
-    points := MathPointList(grid, opts)
-    xmean := points.xmean
-    ymean := points.ymean
+    MathColTransform.integral(grid, opts ?: Etc.dict0)
+  }
 
-    // solve for best fit linear regression
-    //  sumxy  = Σ (xᵢ - xmean) (yᵢ - ymean)
-    //  sumx2  = Σ (xᵢ - xmean)²
-    //  m      = sumxy / sumx2
-    //  b      = ymean - m*xmean
-    sumxy := 0f
-    sumx2 := 0f
-    xmin  := Float.posInf; xmax  := Float.negInf
-    ymin  := Float.posInf; ymax  := Float.negInf
-    points.each |pt|
-    {
-      xdiff := pt.x - xmean
-      ydiff := pt.y - ymean
-      sumxy += xdiff * ydiff
-      sumx2 += xdiff * xdiff
-      xmin = xmin.min(pt.x); xmax = xmax.max(pt.x)
-      ymin = ymin.min(pt.y); ymax = ymax.max(pt.y)
-    }
-    m := sumxy / sumx2
-    b := ymean - (m * xmean)
-
-    // solve for coefficient of determination
-    //   SStot = Σ (yᵢ - ymean)²
-    //   SSerr = Σ (yᵢ - yᵣ)²
-    //   R²    = 1 - SSerr / SStot
-    SStot := 0f
-    SSerr := 0f
-    points.each |pt|
-    {
-      yrdiff := pt.y - (m*pt.x + b)
-      ymdiff := pt.y - ymean
-      SStot += ymdiff * ymdiff
-      SSerr += yrdiff * yrdiff
-    }
-    r2 := 1f - SSerr/SStot
-
-    // return {m, b, r2} dict
-    return Etc.makeDict(["m": Number(m), "b": Number(b), "r2":Number(r2),
-                         "xmin": Number(xmin), "xmax": Number(xmax),
-                         "ymin": Number(ymin), "ymax": Number(ymax)])
+  ** Differentiate each value column of a time series grid over time.
+  ** The grid must have a `ts` column of DateTimes; every other column
+  ** is differentiated independently using its own non-null samples.
+  ** Each cell is the change from the previous sample divided by the
+  ** elapsed time, which is the slope leading into that row.  The
+  ** result has the same rows, columns, and meta as the input grid.
+  **
+  ** Options:
+  **   - `per`: time base as Number of one with a time unit such
+  **     as `1min`.  The default is `1h`.
+  **   - `unit`: unit name to use for the result
+  **
+  ** The result unit is the unit of the column's delta divided by
+  ** the time base using the same rules as the `/` operator.  Columns
+  ** without a unit result in numbers without a unit.
+  **
+  ** Null cells are skipped.  An NA cell results in NA, then the next
+  ** sample is treated as the first.  The first sample of a column
+  ** is null, as is any sample with the same timestamp as the
+  ** previous sample.
+  **
+  ** Examples:
+  **
+  **     // input data (dates ignored)
+  **     ts,    v0
+  **     00:00, 70°F
+  **     00:15, 72°F
+  **     00:30, 71°F
+  **
+  **     derivative(grid)              // null, 8°F/h, -4°F/h
+  **     derivative(grid, {per:1min})  // null, 0.1333°F/min, -0.0667°F/min
+  @Api @Axon
+  static Grid derivative(Grid grid, Dict? opts := null)
+  {
+    MathColTransform.derivative(grid, opts ?: Etc.dict0)
   }
 
 }
-
