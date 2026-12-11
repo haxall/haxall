@@ -252,9 +252,7 @@ const class CryptoKeyStore : KeyStore
     // ensure the buf keystore is also written to disk
     // (do not use autosave because it will cause different bytes to be written,
     //  instead we use the bytes directly as given to us)
-    out := file.out
-    try { out.writeBuf(buf) }
-    finally { out.close }
+    replace |out| { out.writeBuf(buf) }
 
     return this
   }
@@ -274,7 +272,23 @@ const class CryptoKeyStore : KeyStore
   ** Save the in-memory keystore back to disk
   private This autosave()
   {
-    out := file.out
-    try { return onSave(out, [:]) } finally { out.close }
+    replace |out| { onSave(out, [:]) }
+    return this
+  }
+
+  ** Write the keystore to a temp file and atomically move it over the
+  ** backing file. Writing the backing file directly truncates it first,
+  ** so a failed or interrupted write would leave an empty keystore that
+  ** cannot be loaded on the next boot.
+  private Void replace(|OutStream| f)
+  {
+    tmp := file.parent.plus(`${file.name}.tmp`)
+    try
+    {
+      out := tmp.out
+      try { f(out); out.sync } finally { out.close }
+      tmp.atomicMove(file)
+    }
+    catch (Err e) { tmp.delete; throw e }
   }
 }

@@ -34,7 +34,7 @@ class Build : BuildPod
                 "haystack @{hx.depend}",
                 "axon @{hx.depend}",
                 "hx @{hx.depend}"]
-    srcDirs = [`fan/`, `fan/est/`]
+    srcDirs = [`fan/`, `fan/est/`, `test/`]
     resDirs = [`lib/`]
     index   = ["xeto.bindings": "hx.crypto", "ph.lib": "crypto"]
   }
