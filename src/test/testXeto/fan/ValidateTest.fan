@@ -599,6 +599,7 @@ class ValidateTest : AbstractXetoTest
     verifyEngine(ns, lib, "Refs", ["refs":Ref("a")], [,], ignore)
     verifyEngine(ns, lib, "Refs", ["refs":[Ref("a"), Ref("b")]], [,], ignore)
     verifyEngine(ns, lib, "Refs", ["refs":Obj["x"]], ["sys::invalidType"], ignore)
+    verifyEngine(ns, lib, "Refs", ["refs":Ref[,]], ["sys::invalidType"], ignore)
 
     // bare value validation
     r := ns.validate(Date.today, ns.spec("sys::Date"))

@@ -246,11 +246,12 @@ class Validator
     // a Ref value fits any Ref subtype such as sys.refs::ContainedByRef
     if (type.isRef && val is Ref) return true
 
-    // MultiRef may be either Ref or Ref[]
+    // MultiRef may be either Ref or non-empty Ref[]
     if (type.isMultiRef)
     {
       if (val is Ref) return true
-      if (val is List) return ((List)val).all |x| { x is Ref }
+      list := val as List
+      if (list != null) return !list.isEmpty && list.all |x| { x is Ref }
     }
 
     // invalid type

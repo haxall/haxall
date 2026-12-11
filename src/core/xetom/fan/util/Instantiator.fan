@@ -114,7 +114,7 @@ if (opts.has("id")) throw UnsupportedErr("id opt no longer supported")
     return acc.toImmutable
   }
 
-  ** MultiRef as ref or list
+  ** MultiRef as non-empty list; default to sys::Ref default
   private Ref[] multiRef(XetoSpec spec)
   {
     // if single ref
@@ -123,9 +123,9 @@ if (opts.has("id")) throw UnsupportedErr("id opt no longer supported")
 
     // not sure about this, do we want to leave it as slot
     // AST or turn it into list at compile time?
-    if (spec.slots.isEmpty) return Ref#.emptyList
     acc := Ref[,]
     spec.slots.each |x| { acc.addNotNull(x.meta["val"] as Ref) }
+    if (acc.isEmpty) acc.add(ns.sys.ref.meta["val"])
     return acc
   }
 
