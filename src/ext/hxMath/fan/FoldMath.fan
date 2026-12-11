@@ -205,6 +205,29 @@ internal class FoldStandardDeviation : FoldMath
 }
 
 **************************************************************************
+** FoldMode
+**************************************************************************
+
+internal class FoldMode : FoldMath
+{
+  new make(Bool axon, Dict meta) : super(axon, meta) { }
+  protected override Float? onFinish()
+  {
+    // find longest run of sorted values; on tie smallest value wins
+    array.sort(0..<size)
+    best := array[0]
+    bestCount := 0
+    count := 0
+    for (i:=0; i<size; ++i)
+    {
+      count = i > 0 && array[i] == array[i-1] ? count + 1 : 1
+      if (count > bestCount) { best = array[i]; bestCount = count }
+    }
+    return best
+  }
+}
+
+**************************************************************************
 ** FoldQuantile
 **************************************************************************
 

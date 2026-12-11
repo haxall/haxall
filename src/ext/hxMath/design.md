@@ -54,3 +54,26 @@ and linear interpretations of `hisMode`, so the default is read from
 col meta and each column of a mixed grid gets the right method. Bool
 columns are always rectangle by default. A `consumption` column is
 rejected because its values are already per-interval totals.
+
+## Histogram
+
+`histogram` is implemented by `MathHistogram`. It is not a
+`MathColTransform` because it breaks the "same shape out as in" rule:
+the rows of the result are buckets, not samples.
+
+- **Buckets are shared by every column.** The range is the min/max of
+  all the numbers in the grid, so the counts of each column line up on
+  one `bucket` column. This follows the shape of `hisDurProfile` and is why
+  the grid must have a uniform unit.
+- **The last bucket includes its upper bound.** Every other bucket is
+  `[lower, upper)`. Without this the max value of the grid would never
+  be counted.
+- **Counting is a fold of the whole column**, so NA follows the folds:
+  one NA makes every cell of that column NA. NA never affects the
+  bucket range. Special numbers (NaN, infinity) are skipped.
+- **Only sample counts.** Time spent in a bucket is a history concern
+  (see `hisDurProfile` and `hisFindPeriods`) and would require a
+  dependency on the his extension.
+
+The `mode` fold matches exact values. A bucketed mode is the row of a
+histogram with the largest count, so there is no separate function.

@@ -233,6 +233,28 @@ const class MathFuncs
     return fold
   }
 
+  ** Fold a sample of numbers into their mode which is the value
+  ** that occurs most often.  If more than one value occurs most often,
+  ** then the smallest of them is returned.  Null values are ignored.
+  ** Return null if no values.
+  **
+  ** Values are matched exactly, so this fold is best suited to discrete
+  ** data such as setpoints or stages.  To find the most common range
+  ** of a continuous value use [histogram()].
+  **
+  ** Example:
+  **
+  **     [2, 4, 4, 3, 2, 4].fold(mode)  >>  4
+  @Api @Axon { meta = ["foldOn":"Number", "disKey":"ui::mode"] }
+  static Obj? mode(Obj? val, Obj? acc)
+  {
+    if (val === AxonFuncs.foldStart) return Fold.createAxon("mode")
+    fold := (Fold)acc
+    if (val === AxonFuncs.foldEnd) return fold.finish
+    if (val != null) fold.add(val)
+    return fold
+  }
+
   ** Computes the p*th* quantile of a list of numbers, according to the specified interpolation method.
   ** The value p must be a number between 0.0 to 1.0.
   **
@@ -329,6 +351,54 @@ const class MathFuncs
   static Grid zscore(Grid grid)
   {
     MathColTransform.zscore(grid)
+  }
+
+  ** Compute a histogram which counts how many number cells of each
+  ** column fall into each bucket of the value range.  All the numbers
+  ** of the grid must have the same unit.  The result is a grid shaped
+  ** as follows:
+  **
+  **      bucket   v0               v1
+  **      ------   --------------   --------------
+  **        a      count v0 in a    count v1 in a  ...
+  **        b      count v0 in b    count v1 in b  ...
+  **      ....
+  **
+  ** The buckets are equal width and are shared by every column; they
+  ** are computed from the min/max range of all the numbers in the
+  ** grid.  The `bucket` column is the lower bound of each bucket and
+  ** its meta defines the bucket width as the `interval` tag.  A number
+  ** falls into a bucket when it is greater than or equal to the
+  ** bucket's lower bound and less than its upper bound, except the
+  ** last bucket which also includes its upper bound.  If the grid has
+  ** a `ts` column it is removed.  The input's value columns and meta
+  ** remain unchanged, except the cells are now counts with no unit.
+  **
+  ** Options:
+  **   - `buckets`: number of buckets to create (default is 10)
+  **   - `interval`: width of each bucket to use instead of a bucket
+  **     count.  The bounds of the buckets are multiples of the interval.
+  **   - `percent`: marker to compute each cell as the percentage of the
+  **     column's numbers instead of a count
+  **
+  ** Null cells are skipped.  If a column contains NA, then every cell
+  ** of that column is NA.  If the grid contains no numbers, then the
+  ** result has no rows.
+  **
+  ** Examples:
+  **
+  **     // ten buckets across the range of the data
+  **     read(zone and temp).hisRead(pastMonth).histogram
+  **
+  **     // buckets which are each 2°F wide
+  **     read(zone and temp).hisRead(pastMonth).histogram({interval: 2°F})
+  **
+  **     // percentage of samples in each of 20 buckets
+  **     readAll(zone and temp).hisRead(pastMonth).histogram({buckets: 20, percent})
+  @Api @Axon
+  static Grid histogram(Grid grid, Dict? opts := null)
+  {
+    MathHistogram(grid, opts ?: Etc.dict0).run
   }
 
   ** Given a grid of x, y coordinates compute the best fit linear
