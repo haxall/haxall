@@ -8,6 +8,7 @@
 
 using util
 using xeto
+using xetoc
 using xetom
 using haystack
 
@@ -16,6 +17,448 @@ using haystack
 **
 class RdfTest : AbstractXetoTest
 {
+  Void testTemporaryLibraryCannotRebindShaclPrefix()
+  {
+    ns := createNamespace(["sys"])
+    lib := XetoCompiler.init
+    {
+      it.ns = ns
+      it.libName = "sh"
+      it.tempLib = true
+      it.input = Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"}}>
+                      Thing: Dict {}|>.toBuf.toFile(`sh.xeto`)
+    }.compileLib
+    buf := Buf()
+    exporter := RdfExporter(ns, buf.out, Etc.dict0).start
+    verifyErr(UnsupportedErr#) { exporter.lib(lib) }
+    verifyEq(buf.size, 0)
+  }
+
+  Void testRdfQueryCompiler()
+  {
+    ns := XetoEnv.cur.resolveNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Target: Dict { hit }
+           Child: Target { extra }
+           Holder: Dict {
+             next: Ref?
+             direct: Query<of:Target, via:"next">
+             deep: Query<of:Target, via:"next+">
+             identity: Query<of:Target, via:"id">
+             identityDeep: Query<of:Target, via:"id+">
+             specRef: Query<of:Target, via:"spec">
+             specDeep: Query<of:Target, via:"spec+">
+             inverse: Query<of:Target, inverse:"Holder.direct">
+             inverseDeep: Query<of:Target, inverse:"Holder.deep">
+             star: Query<of:Target, via:"next*">
+           }
+           Inherited: Holder {}
+           Loose: Dict {}|>)
+    compiler := RdfQueryCompiler(ns, lib)
+    direct := compiler.compile("Holder.direct", "urn:source")
+    deep := compiler.compile("Holder.deep", "urn:source")
+    verifyEq(direct.plan.traversal.repetition, RdfQueryRepetition.oneHop)
+    verifyEq(direct.plan.traversal.direction, RdfQueryDirection.forward)
+    ["Holder.identity", "Holder.identityDeep"].each |slot|
+    {
+      identity := compiler.compile(slot, "urn:source")
+      verifyEq(identity.plan.traversal.step, RdfQueryStep.identity)
+      verifyNull(identity.plan.traversal.propertyIri)
+      verify(identity.boundSparql.contains("BIND(?subject AS ?result)"))
+      verify(identity.inputShapes.contains("sh:targetNode <urn:source>"))
+      verifyFalse(identity.inputShapes.contains("hasRefField"))
+    }
+    ["Holder.specRef", "Holder.specDeep"].each |slot|
+    {
+      specRef := compiler.compile(slot, "urn:source")
+      verifyEq(specRef.plan.traversal.step, RdfQueryStep.specReference)
+      verify(specRef.plan.traversal.propertyIri.endsWith("#spec"))
+      verifyFalse(specRef.inputShapes.contains("#hasRefField>"))
+    }
+    // Native execution does not resolve unqualified inverse Query names.
+    verifyErr(UnsupportedErr#) { compiler.resolve("Holder.inverse") }
+    verifyErr(UnsupportedErr#) { compiler.resolve("Holder.inverseDeep") }
+    verifyEq(deep.plan.traversal.repetition, RdfQueryRepetition.oneOrMore)
+    verifyEq(direct.plan.traversal.propertyIri, deep.plan.traversal.propertyIri)
+    verifyEq(direct.plan.traversal.propertyIri, "http://xeto.dev/rdf/tag#next")
+    verifyEq(direct.plan.resultClassIris.size, 2)
+    verify(direct.boundSparql.contains("VALUES ?subject { <urn:source> }"))
+    verifyFalse(direct.sparql.contains("VALUES ?subject"))
+    verify(deep.inputShapes.contains("sh:zeroOrMorePath"))
+    verifyFalse(direct.inputShapes.contains("#hasRefField>"))
+    verify(direct.resultShapes.resultShapeIri.endsWith("#Target/constraints"))
+    verifyErr(ReadonlyErr#) { direct.plan.resultClassIris.clear }
+    verifyErr(ArgErr#) { compiler.compile("Holder.direct", "urn:a> ?x ?y") }
+    verifyErr(UnsupportedErr#) { compiler.resolve("Holder.star") }
+  }
+
+  Void testInheritedQueryOverridesAndGlobalFieldProperties()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Target: Dict {}
+           Narrow: Target {}
+           Owner: Dict {
+             *next: Ref
+             alternate: Ref?
+             selected: Query<of:Target, via:"next">
+           }
+           Inherited: Owner {}
+           Override: Owner {
+             selected: Query<of:Narrow, via:"alternate+">
+           }|>)
+    compiler := RdfQueryCompiler(ns, lib)
+    inherited := compiler.resolve("Inherited.selected")
+    qualified := compiler.resolve("${lib.name}::Inherited.selected")
+    verifyEq(inherited.querySlot, qualified.querySlot)
+    verifyEq(inherited.resultType, lib.spec("Target"))
+    verifyEq(inherited.traversal.repetition, RdfQueryRepetition.oneHop)
+    verifyEq(inherited.traversal.propertyIri, "http://xeto.dev/rdf/tag#next")
+    overridden := compiler.resolve("Override.selected")
+    verifyEq(overridden.resultType, lib.spec("Narrow"))
+    verifyEq(overridden.traversal.tag, "alternate")
+    verifyEq(overridden.traversal.repetition, RdfQueryRepetition.oneOrMore)
+    verifyEq(overridden.traversal.propertyIri, "http://xeto.dev/rdf/tag#alternate")
+  }
+
+  Void testQueryMemberAncestryAndComputedSugarReferences()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Target: Dict { *hot: Marker, *cold: Marker, *label: Str }
+           Hot: Target <sugar> { hot, label: Str "default" }
+           Owner: Dict { results: Query<of:Target, via:"next"> { wanted: Target { hot } } }
+           Inherited: Owner {}
+           Child: Owner { results: { wanted: { cold } } }
+           NominalLink: Dict { target: Ref<of:Target>, targets: MultiRef<of:Target> }
+           SugarLink: Dict { target: Ref<of:Hot> }|>)
+    ["NominalLink", "SugarLink"].each |name|
+    {
+      buf := Buf()
+      RdfExporter(ns, buf.out, Etc.dict1("schemaOnly", Marker.val)).start.spec(lib.spec(name)).end
+      rdf := buf.flip.readAllStr.replace(lib.name, "temp")
+      verify(rdf.contains("temp:Owner.results.wanted a rdfs:Class ; rdfs:subClassOf temp:Target"), rdf)
+      verify(rdf.contains("temp:Child.results.wanted a rdfs:Class ; rdfs:subClassOf temp:Owner.results.wanted"), rdf)
+      verifyFalse(rdf.contains("temp:Inherited.results.wanted a rdfs:Class"), rdf)
+      verifyFalse(rdf.contains("rdfs:subClassOf temp:Hot"), rdf)
+      verifyEq(propertyShape(rdf, name + ".target").contains("sh:or"), name == "SugarLink", rdf)
+      reusable := RdfQueryResultShaclShapes.compile(ns, lib.spec(name)).turtleShapes
+      memberClass := "sh:class <http://xeto.dev/rdf/${lib.name}-${lib.version}#Owner.results.wanted>"
+      verifyEq(reusable.contains(memberClass), name == "SugarLink", reusable)
+    }
+  }
+
+  Void testSugarReferenceFittingDoesNotValidateTargetFields()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Target: Dict { *hot: Marker, *label: Str }
+           Hot: Target <sugar> { hot, label: Str "default" }
+           Link: Dict { value: Ref<of:Hot>, values: MultiRef<of:Hot> }
+           Nested: Dict { value: Hot }|>)
+    link := RdfQueryResultShaclShapes.compile(ns, lib.spec("Link")).turtleShapes
+    // Every structural candidate inherits the global hot Marker.
+    verify(link.contains("#Target>"), link)
+    verify(link.contains("sh:path <http://xeto.dev/rdf#hasMarker> ; sh:hasValue <http://xeto.dev/rdf/tag#hot>"), link)
+    verifyFalse(link.contains("#hasRefField>"), link)
+    verify(link.contains("sh:hasValue <http://xeto.dev/rdf/tag#values>"), link)
+    // The defaulted label is a validation requirement, not a fitting predicate.
+    verifyFalse(link.contains("tag#label>"), link)
+    verifyFalse(link.contains("sh:node <"), link)
+    nested := RdfQueryResultShaclShapes.compile(ns, lib.spec("Nested")).turtleShapes
+    verify(nested.contains("sh:node <"), nested)
+    verify(nested.contains("sh:path <http://xeto.dev/rdf/tag#label>"), nested)
+  }
+
+  Void testSugarQuerySeparatesNominalMembershipFromStructuralFallback()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Base: Dict { required, *hot: Marker, *label: Str }
+           Sweet: Base <sugar> { hot, label: "default" }
+           Equivalent: Base <sugar> { hot }
+           Either: Sweet | Base
+           Queries: Dict {
+             sweet: Query<of:Sweet, via:"id">
+             either: Query<of:Either, via:"id">
+           }|>)
+    compiler := RdfQueryCompiler(ns, lib)
+    sweet := compiler.compile("Queries.sweet", "urn:source")
+    verify(sweet.plan.resultClassIris.any |p| { p.endsWith("#Equivalent") })
+    verify(sweet.plan.sugar.anchorClassIris.any |p| { p.endsWith("#Base") })
+    verifyEq(sweet.plan.sugar.constraints.size, 1)
+    // Either fits the anchor but does not inherit its operands' hot declaration.
+    verifyEq(sweet.plan.sugar.constraints.first.kind, RdfSugarValueKind.presence)
+    verify(sweet.resultShapes.turtleShapes.contains("sh:hasValue <http://xeto.dev/rdf/tag#hot>"))
+    verifyFalse(sweet.resultShapes.turtleShapes.contains("sh:target"))
+    // A union uses nominal/computed subtyping, not sugar's record fallback.
+    either := compiler.compile("Queries.either", "urn:source")
+    verifyEq(either.plan.sugar, null)
+  }
+
+  Void testStoredSpecReference()
+  {
+    rdf := exportWithOpts(
+      Str<|Base: Dict {}
+           Child: Base {}
+           @reading: Child {}|>, Etc.dict1("instancesOnly", Marker.val))
+    reading := instanceBlock(rdf, "reading")
+    verify(reading.contains("sys:spec temp:Child"), reading)
+    verifyFalse(reading.contains("sys:hasRefField sys:spec"), reading)
+    verifyFalse(reading.contains("sys:spec temp:Base"), reading)
+  }
+
+  Void testDeclaredAndInheritedSpecConstraintsUseSharedProperty()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Record: Dict { spec: Ref }
+           Child: Record {}|>)
+    buf := Buf()
+    RdfExporter(ns, buf.out, Etc.dict1("schemaOnly", Marker.val)).start.lib(lib).end
+    schemaRdf := buf.flip.readAllStr.replace(lib.name, "temp")
+    ["Record", "Child"].each |name|
+    {
+      classShape := resourceBlock(schemaRdf, "temp:$name")
+      resultShapes := RdfQueryResultShaclShapes.compile(ns, lib.spec(name))
+        .turtleShapes.replace(lib.name, "temp")
+      [classShape, resultShapes].each |shape|
+      {
+        verify(shape.contains("sh:path sys:spec"), shape)
+        verify(shape.contains("sh:nodeKind sh:IRI"), shape)
+        verify(shape.contains("sh:class rdfs:Class"), shape)
+        verify(shape.contains("sh:minCount 1"), shape)
+        verify(shape.contains("sh:maxCount 1"), shape)
+        verifyFalse(shape.contains("sh:path temp:Record.spec"), shape)
+        verifyFalse(shape.contains("sh:path temp:Child.spec"), shape)
+      }
+      verifyFalse(resultShapes.contains("sh:target"), resultShapes)
+    }
+  }
+
+  Void testLookupRecordIdCannotNameSpec()
+  {
+    ns := createNamespace(["sys"])
+    buf := Buf()
+    id := Ref("sys::Dict")
+    record := Etc.dict1("id", id)
+    verifyErrMsg(ArgErr#, "lookup record ID @sys::Dict is also the ID of a spec")
+    {
+      RdfExporter(ns, buf.out, Etc.dict0).start.instance(record)
+    }
+    verifyEq(buf.size, 0)
+
+    // A temporary library can be exported before it is installed in ns.
+    lib := ns.compileTempLib("Pump: Dict { speed: Int }")
+    slotId := Ref("${lib.name}::Pump.speed")
+    verifyErrMsg(ArgErr#, "lookup record ID @${slotId.id} is also the ID of a spec")
+    {
+      RdfExporter(ns, buf.out, Etc.dict0).start.runtimeInstances(lib, [Etc.dict1("id", slotId)])
+    }
+  }
+
+  Void testTemporaryMixinGlobalChoice()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Mode: Choice
+           AutoMode: Mode { autoMode }
+           +Entity { *mode: Mode }|>)
+    tags := Str:Obj["id":Ref("sample"), "spec":Ref("sys::Entity"), "autoMode":Marker.val]
+    buf := Buf()
+    opts := Etc.dict1("baseUri", `urn:project:`)
+    RdfExporter(ns, buf.out, opts).start.runtimeInstances(lib, [Etc.makeDict(tags)]).end
+    rdf := buf.flip.readAllStr
+    verify(rdf.contains("<http://xeto.dev/rdf/tag#mode> ${lib.name}:AutoMode"), rdf)
+    tags["mode"] = Ref("target")
+    verifyErrMsg(ArgErr#, "record @sample stores a value under Choice slot ${lib.name}::Entity.mode")
+    {
+      RdfExporter(ns, Buf().out, opts).start.runtimeInstances(lib, [Etc.makeDict(tags)])
+    }
+  }
+
+  Void testRuntimeExportUsesOnlySuppliedRecords()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Record: Dict {}
+           @libraryRecord: Record {}|>)
+    untyped := Etc.makeDict(["id":Ref("${lib.name}::untyped")])
+    typed := Etc.makeDict(["id":Ref("${lib.name}::typed"), "spec":Ref("${lib.name}::Record")])
+    buf := Buf()
+    RdfExporter(ns, buf.out, Etc.dict0).start.runtimeInstances(lib, [untyped, typed]).end
+    rdf := buf.flip.readAllStr.replace(lib.name, "temp")
+    untypedRdf := instanceBlock(rdf, "untyped")
+    verify(untypedRdf.contains("sys:Entity"), untypedRdf)
+    verifyFalse(untypedRdf.contains("sys:spec"), untypedRdf)
+    verifyFalse(untypedRdf.contains("sys:hasRefField"), untypedRdf)
+    typedRdf := instanceBlock(rdf, "typed")
+    verify(typedRdf.contains("sys:spec temp:Record"), typedRdf)
+    verifyFalse(typedRdf.contains("sys:hasRefField sys:spec"), typedRdf)
+    verifyFalse(rdf.contains("temp:libraryRecord"), rdf)
+  }
+
+  Void testSugarMatchingUsesActiveDownstreamClasses()
+  {
+    base := Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"}}>
+                 Base: Dict { *hot: Marker }
+                 Hot: Base <sugar> { hot }
+                 Left: Base {}
+                 Right: Base {}
+                 Local: Left | Right
+                 Probe: Dict {
+                   pick: Query<of:Hot, via:"id">
+                   checks: Query<of:Base, via:"id"> { wanted: Base { hot } }
+                 }|>
+    outside := Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"},{lib:"scope.base"}}>
+                    Open: Left | Right
+                    DownProbe: Probe { checks: { wanted: Base { hot } } }
+                    Mode: Choice
+                    AutoMode: Mode { autoMode }|>
+    overlay := Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"},{lib:"scope.outside"}}>
+                    +Open { *hot: Mode }|>
+    stage := tempDir + `scope/`
+    ["scope.base":base, "scope.outside":outside, "scope.first":overlay, "scope.second":overlay]
+      .each |src, name| { (stage + `src/xeto/${name}/lib.xeto`).create.out.printLine(src).close }
+    env := FileEnv("scope", [stage].addAll(XetoEnv.cur.path))
+    ns := env.resolveNamespace(["scope.outside"])
+    compiler := RdfQueryCompiler(ns, ns.lib("scope.base"))
+    select := compiler.compile("Probe.pick", "urn:start").boundSparql
+    verify(select.contains("scope.outside:Open"), select)
+    body := compiler.compileBodyValidation("Probe.checks", "urn:start").constructSparql
+    verify(body.contains("scope.outside:Open"), body)
+    claim := body.index("?claim sys:spec ?declaredSpec . VALUES ?declaredSpec {")
+    verifyNotNull(claim, body)
+    verify(body[claim..<body.index("}", claim)].contains("scope.outside:DownProbe.checks.wanted"), body)
+
+    ns = env.resolveNamespace(["scope.first", "scope.second"])
+    compiler = RdfQueryCompiler(ns, ns.lib("scope.base"))
+    ambiguous := "Ambiguous mixin property for scope.outside::Open.hot: scope.first::Open.hot, scope.second::Open.hot"
+    verifyErrMsg(UnsupportedErr#, ambiguous)
+    {
+      compiler.compile("Probe.pick", "urn:start")
+    }
+    verifyErrMsg(UnsupportedErr#, ambiguous)
+    {
+      compiler.compileBodyValidation("Probe.checks", "urn:start")
+    }
+  }
+
+  Void testQualifiedInverseIdentityAndSpecQueryCompilation()
+  {
+    ns := createNamespace(["sys"])
+    src := Str<|pragma: Lib <version:"0.0.0", depends:{{lib:"sys"}}>
+                Target: Dict {}
+                Holder: Dict {
+                  identity: Query<of:Target, via:"id">
+                  identityDeep: Query<of:Target, via:"id+">
+                  specRef: Query<of:Target, via:"spec">
+                  specDeep: Query<of:Target, via:"spec+">
+                  identityInverse: Query<of:Target, inverse:"test.rdf.inverse::Holder.identity">
+                  identityDeepInverse: Query<of:Target, inverse:"test.rdf.inverse::Holder.identityDeep">
+                  specInverse: Query<of:Target, inverse:"test.rdf.inverse::Holder.specRef">
+                  specDeepInverse: Query<of:Target, inverse:"test.rdf.inverse::Holder.specDeep">
+                }|>
+    // A fixed library name lets the fixture use fully qualified inverse names.
+    lib := XetoCompiler.init
+    {
+      it.ns = ns
+      it.libName = "test.rdf.inverse"
+      it.tempLib = true
+      it.input = src.toBuf.toFile(`inverse.xeto`)
+    }.compileLib
+    compiler := RdfQueryCompiler(ns, lib)
+    ["identityInverse":RdfQueryRepetition.oneHop,
+     "identityDeepInverse":RdfQueryRepetition.oneOrMore].each |repetition, name|
+    {
+      artifacts := compiler.compile("Holder.$name", "urn:source")
+      traversal := artifacts.plan.traversal
+      verifyEq(traversal.direction, RdfQueryDirection.inverse)
+      verifyEq(traversal.repetition, repetition)
+      verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
+      verifyEq(traversal.step, RdfQueryStep.identity)
+      verifyNull(traversal.propertyIri)
+      verify(artifacts.boundSparql.contains("BIND(?subject AS ?result)"))
+      verifyFalse(artifacts.inputShapes.contains("hasRefField"))
+    }
+    sysVersion := ns.lib("sys").version
+    specIri := "http://xeto.dev/rdf/sys-${sysVersion}#spec"
+    ["specInverse":RdfQueryRepetition.oneHop,
+     "specDeepInverse":RdfQueryRepetition.oneOrMore].each |repetition, name|
+    {
+      artifacts := compiler.compile("Holder.$name", "urn:source")
+      traversal := artifacts.plan.traversal
+      verifyEq(traversal.direction, RdfQueryDirection.inverse)
+      verifyEq(traversal.repetition, repetition)
+      verifyEq(traversal.step, RdfQueryStep.specReference)
+      verifyEq(traversal.propertyIri, specIri)
+      verify(artifacts.boundSparql.contains("PREFIX sys: <http://xeto.dev/rdf/sys-${sysVersion}#>"))
+      verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
+      switch (repetition)
+      {
+        case RdfQueryRepetition.oneHop:
+          verify(artifacts.boundSparql.contains("?subject ^sys:spec ?result"))
+          verifyFalse(artifacts.boundSparql.contains("?referenceProperty ?subject"))
+          verifyFalse(artifacts.inputShapes.contains("sh:targetClass"))
+          verifyFalse(artifacts.inputShapes.contains("hasRefField"))
+        case RdfQueryRepetition.oneOrMore:
+          verify(artifacts.boundSparql.contains("?subject ^sys:spec+ ?result"))
+          verifyFalse(artifacts.boundSparql.contains("?referenceProperty ?subject"))
+          verify(artifacts.inputShapes.contains("sh:targetClass"))
+          verifyFalse(artifacts.inputShapes.contains("hasRefField"))
+        default: fail("Unhandled repetition: $repetition")
+      }
+    }
+  }
+
+  Void testQueryBodyArtifactsKeepRequirementCountsSeparateFromSelection()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Target: Dict { hit }
+           Holder: Dict {
+             next: MultiRef?
+             results: Query<of:Target, via:"next"> {
+               required: Target
+               optional: Target?
+             }
+           }|>)
+    compiler := RdfQueryCompiler(ns, lib)
+    artifacts := compiler.compileBodyValidation("Holder.results", "urn:source")
+    verifyEq(artifacts.querySlot, "${lib.name}::Holder.results")
+    verifyEq(artifacts.requirementNameByIri.vals.sort, ["optional", "required"])
+    verify(artifacts.constructSparql.contains("\nCONSTRUCT { <urn:source> ?requirement ?result }"))
+    verify(artifacts.constructSparql.contains("?claim"))
+    verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
+    verify(artifacts.bodyShapes.contains("sh:minCount 0 ; sh:maxCount 1"))
+    verify(artifacts.bodyShapes.contains("sh:minCount 1 ; sh:maxCount 1"))
+    verifyFalse(artifacts.bodyShapes.contains("Target.hit"))
+    verifyErr(UnsupportedErr#) { compiler.compile("Holder.results", "urn:source") }
+  }
+
+  Void testRdfQueryResultShaclShapes()
+  {
+    ns := XetoEnv.cur.resolveNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Bare: Dict {}
+           Detail: Dict { ready, quantity: UnitQuantity? }
+           Result: Dict { detail: Detail, empty: Bare, quantity: UnitQuantity? }
+           Recursive: Dict { child: Recursive? }|>)
+    shapes := RdfQueryResultShaclShapes.compile(ns, lib.spec("Result"))
+    rdf := shapes.turtleShapes
+    verify(shapes.resultShapeIri.endsWith("#Result/constraints"))
+    verify(rdf.contains("#Detail/constraints>"), rdf)
+    verify(rdf.contains("#Bare/constraints> a sh:NodeShape"), rdf)
+    verify(rdf.contains("sh:hasValue <http://xeto.dev/rdf/tag#ready>"), rdf)
+    verifyFalse(rdf.contains("sh:target"), rdf)
+    verifyFalse(rdf.contains("owl:imports"), rdf)
+    verifyFalse(rdf.contains("a rdfs:Class"), rdf)
+    verifyEq(countMatches(rdf, "#UnitQuantityShape/constraints> a sh:NodeShape"), 1)
+    recursive := RdfQueryResultShaclShapes.compile(ns, lib.spec("Recursive"))
+    verifyEq(countMatches(recursive.turtleShapes, "#Recursive/constraints> a sh:NodeShape"), 1)
+    verifyErr(UnsupportedErr#) { RdfQueryResultShaclShapes.compile(ns, ns.spec("sys::Str")) }
+  }
+
   Void testEffectiveInheritanceAndMarkers()
   {
     rdf := export(
@@ -31,16 +474,16 @@ class RdfTest : AbstractXetoTest
     // resources and documentation remain owned by their declarations.
     verify(rdf.contains("temp:Employee\n  a sys:Class ;\n  a rdfs:Class ;\n  a sh:NodeShape ;"))
     verify(rdf.contains("sh:targetClass temp:Employee ;"))
-    verify(rdf.contains("sh:path temp:Person.dis ;"))
-    verifyEq(countMatches(rdf, "sys:hasMarker temp:Person.active ;"), 2)
-    verifyEq(countMatches(rdf, "sys:hasMarker temp:Person.temporary ;"), 2)
-    verifyEq(countMatches(rdf, "sh:hasValue temp:Person.active ;"), 2)
-    verifyEq(countMatches(rdf, "sh:hasValue temp:Person.temporary ;"), 0)
+    verify(rdf.contains("sh:path <http://xeto.dev/rdf/tag#dis> ;"))
+    verifyEq(countMatches(rdf, "xetoRdf:hasMarker temp:Person.active ;"), 2)
+    verifyEq(countMatches(rdf, "xetoRdf:hasMarker temp:Person.temporary ;"), 2)
+    verifyEq(countMatches(rdf, "sh:hasValue <http://xeto.dev/rdf/tag#active> ;"), 2)
+    verifyEq(countMatches(rdf, "sh:hasValue <http://xeto.dev/rdf/tag#temporary> ;"), 0)
     verifyEq(countMatches(rdf, "rdfs:comment \"A person\"@en ;"), 1)
     verifyEq(countMatches(rdf, "temp:Person.dis\n  a rdf:Property ;"), 1)
   }
 
-  Void testAbstractSpecRejectsDirectType()
+  Void testAbstractSpecValidatesFieldsWithoutRejectingDirectType()
   {
     rdf := export(
       Str<|AbstractThing : Dict <abstract> {
@@ -51,8 +494,9 @@ class RdfTest : AbstractXetoTest
 
     abstractRdf := rdf[rdf.index("temp:AbstractThing\n")..<rdf.index("temp:ConcreteThing\n")]
     verify(abstractRdf.contains("a sh:NodeShape ;"), abstractRdf)
-    verify(abstractRdf.contains("sh:path rdf:type ;"), abstractRdf)
-    verify(abstractRdf.contains("sh:hasValue temp:AbstractThing"), abstractRdf)
+    verify(abstractRdf.contains("sh:path <http://xeto.dev/rdf/tag#dis>"), abstractRdf)
+    verify(abstractRdf.contains("sh:minCount 1"), abstractRdf)
+    verifyFalse(abstractRdf.contains("sh:hasValue temp:AbstractThing"), abstractRdf)
 
     concrete := rdf[rdf.index("temp:ConcreteThing\n")..-1]
     verifyFalse(concrete.contains("sh:hasValue temp:ConcreteThing"), concrete)
@@ -74,18 +518,20 @@ class RdfTest : AbstractXetoTest
                optional: Str?
              }|>)
 
-    verify(rdf.contains("sh:path temp:Reading.label ;\n    sh:datatype xsd:string ;"))
+    verify(rdf.contains("sh:path <http://xeto.dev/rdf/tag#label> ;\n    sh:datatype xsd:string ;"))
     verify(rdf.contains("sh:minLength 2 ;"))
     verify(rdf.contains("sh:maxLength 40 ;"))
     verify(rdf.contains("sh:pattern \"\\\\S\" ;"))
 
-    verify(rdf.contains("sh:path temp:Reading.count ;\n    sh:datatype xsd:integer ;"))
+    verify(rdf.contains("sh:path <http://xeto.dev/rdf/tag#count> ;\n    sh:datatype xsd:integer ;"))
     verify(rdf.contains("sh:minInclusive 1 ;"))
     verify(rdf.contains("sh:maxInclusive 60 ;"))
-    verify(rdf.contains("sh:path temp:Reading.value ;\n    sh:datatype xsd:double ;"))
-    verify(rdf.contains("sh:path temp:Reading.enabled ;\n    sh:datatype xsd:boolean ;"))
-    verify(rdf.contains("sh:path temp:Reading.commissioned ;\n    sh:datatype xsd:date ;"))
-    verify(rdf.contains("sh:path temp:Reading.code ;\n    sh:datatype temp:Code ;"))
+    value := rdf[rdf.index("sh:path <http://xeto.dev/rdf/tag#value> ;")..-1].splitLines
+    verify(value.any |line| { line.contains("sh:or ( [ sh:datatype xsd:double ;") })
+    verify(value.any |line| { line.contains("sh:class qudt:QuantityValue ;") })
+    verify(rdf.contains("sh:path <http://xeto.dev/rdf/tag#enabled> ;\n    sh:datatype xsd:boolean ;"))
+    verify(rdf.contains("sh:path <http://xeto.dev/rdf/tag#commissioned> ;\n    sh:datatype xsd:date ;"))
+    verify(rdf.contains("sh:path <http://xeto.dev/rdf/tag#code> ;\n    sh:datatype temp:Code ;"))
     verify(rdf.contains("sh:pattern \"[A-Z]{2}\" ;"))
     verify(rdf.contains("sh:hasValue \"ok\"^^xsd:string ;"))
 
@@ -237,24 +683,24 @@ class RdfTest : AbstractXetoTest
     verifyEq(first, second)
 
     equip := instanceBlock(first, "equip1")
-    verify(equip.contains("temp:Equip.label \"AHU-1\"^^xsd:string ;"), equip)
-    verify(equip.contains("temp:Equip.observedAt \"02:30:00\"^^xsd:time ;"), equip)
-    verify(equip.contains("temp:Equip.timestamp \"2026-08-18T10:00:00Z\"^^xsd:dateTime ;"), equip)
-    verify(equip.contains("temp:Equip.source \"https://example.com/a?x=1&y=2\"^^xsd:anyURI ;"), equip)
-    verify(equip.contains("temp:Equip.anything \"free\"^^xsd:string ;"), equip)
-    verify(equip.contains("temp:Equip.siteRef temp:site1 ;"), equip)
-    verify(equip.contains("temp:Equip.address ["), equip)
-    verify(equip.contains("temp:Equip.names ("), equip)
-    verify(equip.contains("temp:Equip.heatingProcesses temp:HotWaterHeating ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#label> \"AHU-1\"^^xsd:string ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#observedAt> \"02:30:00\"^^xsd:time ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#timestamp> \"2026-08-18T10:00:00Z\"^^xsd:dateTime ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#source> \"https://example.com/a?x=1&y=2\"^^xsd:anyURI ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#anything> \"free\"^^xsd:string ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#siteRef> temp:site1 ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#address> ["), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#names> ("), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#heatingProcesses> temp:HotWaterHeating ;"), equip)
     verify(equip.contains("qudt:numericValue \"50.0\"^^xsd:double ;"), equip)
-    verify(equip.contains("sys:hasMarker temp:Equip.imported ;"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#imported> ;"), equip)
     verifyFalse(equip.contains("temp:Equip.points"), equip)
 
     firstName := equip.index("\"first\"^^xsd:string")
     secondName := equip.index("\"second\"^^xsd:string")
     verify(firstName != null && secondName != null && firstName < secondName, equip)
     verify(first.contains("rdfs:comment \"Line one\\nLine \\\"two\\\" \\\\ dollar \$\"@en"), first)
-    verify(first.contains("sh:zeroOrMorePath temp:Equip.related"), first)
+    verifyFalse(first.contains("sh:zeroOrMorePath <http://xeto.dev/rdf/tag#related>"), first)
     verify(first.contains("rdfs:subPropertyOf temp:Asset.height ;"), first)
     verify(first.contains("temp:Equip.tracked\n  a sys:Marker ;\n  rdfs:subPropertyOf temp:Asset.tracked ;"), first)
     verify(first.contains("rdfs:subClassOf temp:Named, temp:Located ;"), first)
@@ -311,7 +757,7 @@ class RdfTest : AbstractXetoTest
      "bytes": "\"-_8\"^^sys:Buf",
      "elapsed": "\"2sec\"^^sys:Duration"].each |literal, field|
     {
-      verify(reading.contains("temp:Reading.${field} ${literal} ;"), reading)
+      verify(reading.contains("<http://xeto.dev/rdf/tag#${field}> ${literal} ;"), reading)
     }
     verify(reading.contains("\"GH\"^^temp:ChildCode"), reading)
     verifyFalse(reading.contains("qudt:numericValue"), reading)
@@ -339,7 +785,7 @@ class RdfTest : AbstractXetoTest
              Envelope : Dict { failure: Failure? }|>)
     verify(rdf.contains("temp:Failure\n  a sys:Class ;"), rdf)
     verify(rdf.contains("rdfs:subClassOf sys:Err ;"), rdf)
-    verify(propertyShape(rdf, "Envelope.failure").contains("sh:node temp:Failure ;"), rdf)
+    verify(propertyShape(rdf, "Envelope.failure").contains("sh:node temp:Failure-fields ;"), rdf)
 
     ["None", "NA", "Duration", "Version", "Buf", "Span", "Filter", "BuildVar", "LibDependVersions", "LibFilePattern"].each |type|
     {
@@ -355,18 +801,6 @@ class RdfTest : AbstractXetoTest
 
   Void testClosureDiagnosticsFailClosed()
   {
-    try
-    {
-      export(Str<|Point : Dict
-                   Equip : Dict { points: Query { point: Point } }|>)
-      fail("Expected required query body member to fail closed")
-    }
-    catch (UnsupportedErr err)
-    {
-      verify(err.msg.contains("RDF query body mapping not supported for required member"), err.msg)
-      verify(err.msg.endsWith("::Equip.points.point"), err.msg)
-    }
-
     try
     {
       export(Str<|Node : Dict { parent: Ref<of:This> }|>)
@@ -411,8 +845,8 @@ class RdfTest : AbstractXetoTest
              }|>)
 
     suit := propertyShape(rdf, "Equip.suit")
-    verify(suit.contains("sh:datatype xsd:string ;"), suit)
-    verify(suit.contains("sh:in (\"Clubs\"^^xsd:string \"Diamonds\"^^xsd:string) ;"), suit)
+    verify(suit.contains("sh:datatype temp:Suit ;"), suit)
+    verify(suit.contains("sh:in (\"Clubs\"^^temp:Suit \"Diamonds\"^^temp:Suit) ;"), suit)
     verifyFalse(rdf.contains("temp:Suit.clubs"), rdf)
     suitClass := resourceBlock(rdf, "temp:Suit")
     verifyFalse(suitClass.contains("a sh:NodeShape"), suitClass)
@@ -430,7 +864,7 @@ class RdfTest : AbstractXetoTest
     verifyFalse(related.contains("sh:maxCount"), related)
 
     address := propertyShape(rdf, "Equip.address")
-    verify(address.contains("sh:node temp:Address ;"), address)
+    verify(address.contains("sh:node temp:Address-fields ;"), address)
     verify(address.contains("sh:minCount 1 ;"), address)
     verify(address.contains("sh:maxCount 1 ;"), address)
   }
@@ -481,25 +915,28 @@ class RdfTest : AbstractXetoTest
 
     equip := instanceBlock(rdf, "equip1")
     verify(equip.contains("a sys:Entity, temp:Equip ;"), equip)
-    verify(equip.contains("temp:Equip.dis \"AHU-1\"^^xsd:string ;"), equip)
-    verify(equip.contains("temp:Equip.count \"7\"^^xsd:integer ;"), equip)
-    verify(equip.contains("temp:Equip.enabled \"true\"^^xsd:boolean ;"), equip)
-    verify(equip.contains("temp:Equip.commissioned \"2026-08-11\"^^xsd:date ;"), equip)
-    verify(equip.contains("temp:Equip.suit \"Clubs\"^^xsd:string ;"), equip)
-    verify(equip.contains("temp:Equip.siteRef temp:site1 ;"), equip)
-    verifyEq(countMatches(equip, "temp:Equip.related "), 2)
-    verify(equip.contains("sys:hasMarker temp:Equip.equip ;"), equip)
-    verify(equip.contains("temp:Equip.address [\n    a temp:Address ;"), equip)
-    verify(equip.contains("temp:Address.city \"Richmond\"^^xsd:string ;"), equip)
-    verify(equip.contains("temp:Equip.nickname \"Air handler\"^^xsd:string ;"), equip)
-    verify(equip.contains("sys:hasMarker temp:Equip.imported ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#dis> \"AHU-1\"^^xsd:string ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#count> \"7\"^^xsd:integer ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#enabled> \"true\"^^xsd:boolean ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#commissioned> \"2026-08-11\"^^xsd:date ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#suit> \"Clubs\"^^temp:Suit ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#siteRef> temp:site1 ;"), equip)
+    verifyEq(countMatches(equip, "<http://xeto.dev/rdf/tag#related> temp:"), 2)
+    verifyFalse(equip.contains("sys:hasRefField temp:Equip.related ;"), equip)
+    verifyFalse(equip.contains("sys:hasRefField temp:Equip.siteRef ;"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#equip> ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#address> ["), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#city> \"Richmond\"^^xsd:string ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#nickname> \"Air handler\"^^xsd:string ;"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#imported> ;"), equip)
     verifyFalse(equip.contains("rdfs:label"), equip)
 
     person := instanceBlock(rdf, "person1")
-    verify(person.contains("temp:Person.address temp:address1 ;"), person)
+    verify(person.contains("<http://xeto.dev/rdf/tag#id> temp:address1 ;"), person)
+    verifyFalse(person.contains("sys:hasRefField temp:Person.address"), person)
     address := instanceBlock(rdf, "address1")
     verify(address.contains("a sys:Entity, temp:Address ;"), address)
-    verify(address.contains("temp:Address.city \"Norfolk\"^^xsd:string ;"), address)
+    verify(address.contains("<http://xeto.dev/rdf/tag#city> \"Norfolk\"^^xsd:string ;"), address)
   }
 
   Void testInheritedGlobalUriInstance()
@@ -517,7 +954,7 @@ class RdfTest : AbstractXetoTest
                baseUri: Uri "https://example.com/base/"
              }|>, Etc.makeDict(["instancesOnly":Marker.val]))
 
-    verify(rdf.contains("temp:Site.baseUri \"https://example.com/base/\"^^xsd:anyURI ;"), rdf)
+    verify(rdf.contains("<http://xeto.dev/rdf/tag#baseUri> \"https://example.com/base/\"^^xsd:anyURI ;"), rdf)
     verifyFalse(rdf.contains("unused"), rdf)
   }
 
@@ -540,7 +977,7 @@ class RdfTest : AbstractXetoTest
 
     hotWater := resourceBlock(rdf, "temp:HotWaterHeating")
     verify(hotWater.contains("rdfs:subClassOf temp:HeatingProcess ;"), hotWater)
-    verify(hotWater.contains("sys:hasMarker temp:HotWaterHeating.hotWaterHeating ;"), hotWater)
+    verify(hotWater.contains("xetoRdf:hasMarker temp:HotWaterHeating.hotWaterHeating ;"), hotWater)
     verify(rdf.contains("temp:HotWaterHeating.hotWaterHeating\n  a sys:Marker ;"), rdf)
 
     required := propertyShape(rdf, "RequiredEquip.heatingProcess")
@@ -561,9 +998,11 @@ class RdfTest : AbstractXetoTest
     verifyFalse(optionalMulti.contains("sh:maxCount"), optionalMulti)
 
     equip := instanceBlock(rdf, "equip1")
-    verify(equip.contains("temp:MultiEquip.heatingProcesses temp:HotWaterHeating ;"), equip)
-    verify(equip.contains("temp:MultiEquip.heatingProcesses temp:SteamHeating ;"), equip)
-    verifyFalse(equip.contains("sys:hasMarker"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#heatingProcesses> temp:HotWaterHeating ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#heatingProcesses> temp:SteamHeating ;"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#hotWaterHeating>"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#steamHeating>"), equip)
+    verifyFalse(equip.contains("xetoRdf:hasMarker temp:"), equip)
   }
 
   Void testLibraryProjectionProfiles()
@@ -576,7 +1015,7 @@ class RdfTest : AbstractXetoTest
 
     instances := exportWithOpts(src, Etc.makeDict(["instancesOnly":Marker.val]))
     verify(instances.contains("temp:widget1"), instances)
-    verify(instances.contains("sys:hasMarker temp:Widget.widget"), instances)
+    verify(instances.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#widget>"), instances)
     verifyFalse(instances.contains("a sh:NodeShape"), instances)
     verifyFalse(instances.contains("a owl:Ontology"), instances)
 
@@ -601,11 +1040,13 @@ class RdfTest : AbstractXetoTest
              @employee1: Employee { orgRef: @org1 }|>)
 
     entity := instanceBlock(rdf, "entity1")
-    verify(entity.contains("temp:Entity.orgRef temp:org1 ;"), entity)
+    verify(entity.contains("<http://xeto.dev/rdf/tag#orgRef> temp:org1 ;"), entity)
+    verifyFalse(entity.contains("sys:hasRefField temp:Entity.orgRef ;"), entity)
     verifyFalse(entity.contains("sys:Entity.orgRef"), entity)
 
     employee := instanceBlock(rdf, "employee1")
-    verify(employee.contains("temp:Entity.orgRef temp:org1 ;"), employee)
+    verify(employee.contains("<http://xeto.dev/rdf/tag#orgRef> temp:org1 ;"), employee)
+    verifyFalse(employee.contains("sys:hasRefField temp:Entity.orgRef ;"), employee)
     verifyFalse(employee.contains("temp:Employee.orgRef"), employee)
   }
 
@@ -617,6 +1058,9 @@ class RdfTest : AbstractXetoTest
 
     // grid, dict list, and single dict all encode as instances
     rdf := ns.io.writeRdfToStr(Etc.makeDictsGrid(null, [a, b]))
+    verifyEq(rdf.splitLines.findAll |line| { line.startsWith("@prefix hx:") }.size, 1)
+    verify(rdf.contains("@prefix sys:"), rdf)
+    verify(rdf.contains("@prefix xetoRdf:"), rdf)
     verify(rdf.contains("hx:a"), rdf)
     verify(rdf.contains("hx:b"), rdf)
     verifyEq(rdf, ns.io.writeRdfToStr([a, b]))
@@ -638,9 +1082,9 @@ class RdfTest : AbstractXetoTest
     rdf = ph.io.writeRdfToStr(site, opts)
     verify(rdf.contains("\"US\"^^xsd:string"), rdf)
 
-    // but an invalid enum key still fails closed
+    // The record shape rejects these strings, even when their spelling is a valid key.
     bad := Etc.makeDict(["id":Ref("p:demo:r:site"), "spec":Ref("ph::Site"), "geoCountry":"XX"])
-    verifyErr(UnsupportedErr#) { ph.io.writeRdfToStr(bad, opts) }
+    verify(ph.io.writeRdfToStr(bad, opts).contains("\"XX\"^^xsd:string"))
   }
 
   Void testDirectInstanceFindsInstalledMixinProperty()
@@ -654,7 +1098,7 @@ class RdfTest : AbstractXetoTest
     RdfExporter(ns, buf.out, Etc.dict0).start.instance(instance).end
     rdf := buf.flip.readAllStr
 
-    verify(rdf.contains("hx:Entity.mod \"2026-08-26T12:00:00Z\"^^xsd:dateTime ;"), rdf)
+    verify(rdf.contains("<http://xeto.dev/rdf/tag#mod> \"2026-08-26T12:00:00Z\"^^xsd:dateTime ;"), rdf)
     verifyFalse(rdf.contains("sys:Entity.mod"), rdf)
   }
 
@@ -732,7 +1176,7 @@ class RdfTest : AbstractXetoTest
                negativeInfinity: "-INF"
              }|>)
 
-    verify(rdf.contains("\"line\\n\\\"quoted\\\"\\\\slash Ω\"^^xsd:string"), rdf)
+    verify(rdf.contains("\"line\\n\\\"quoted\\\"\\\\slash Ω\"^^temp:State"), rdf)
     verify(rdf.contains("rdfs:comment \"line\\n\\\"quoted\\\"\\\\slash Ω\"@en"), rdf)
     verify(rdf.contains("sh:minInclusive -9223372036854775808 ;"), rdf)
     verify(rdf.contains("sh:maxInclusive 9223372036854775807 ;"), rdf)
@@ -812,7 +1256,7 @@ class RdfTest : AbstractXetoTest
     verify(rdf.contains("sh:minCount 2 ;"), rdf)
 
     addresses := propertyShape(rdf, "Batch.addresses")
-    verify(addresses.contains("sh:class temp:Address ;"), addresses)
+    verify(addresses.contains("sh:node temp:Address-fields ;"), addresses)
 
     batch := instanceBlock(rdf, "batch1")
     alpha := batch.index("\"alpha\"^^xsd:string")
@@ -841,29 +1285,25 @@ class RdfTest : AbstractXetoTest
              @equip1: Equip {}
              @point1: Point { equipRef: @equip1 }|>)
 
-    points := propertyShape(rdf, "[ sh:oneOrMorePath [ sh:inversePath temp:Point.equipRef ] ]")
-    verify(points.contains("sh:class temp:Point ;"), points)
-    verifyFalse(points.contains("sh:minCount"), points)
-    verifyFalse(points.contains("sh:maxCount"), points)
-
-    equips := propertyShape(rdf, "[ sh:oneOrMorePath temp:Point.equipRef ]")
-    verify(equips.contains("sh:class temp:Equip ;"), equips)
-    verifyFalse(equips.contains("sh:minCount"), equips)
-    verifyFalse(equips.contains("sh:maxCount"), equips)
-
-    plain := propertyShape(rdf, "Equip.plain")
-    verify(plain.contains("sh:class temp:Point ;"), plain)
-    verifyFalse(plain.contains("sh:minCount"), plain)
-    verifyFalse(plain.contains("sh:maxCount"), plain)
+    verifyFalse(rdf.contains("sh:oneOrMorePath"), rdf)
+    verifyFalse(rdf.contains("sh:inversePath"), rdf)
+    verifyFalse(rdf.contains("sh:path temp:Equip.plain"), rdf)
+    verify(propertyShape(rdf, "Point.equipRef").contains("sh:minCount 1"))
 
     point := instanceBlock(rdf, "point1")
-    verify(point.contains("temp:Point.equipRef temp:equip1 ;"), point)
+    verify(point.contains("<http://xeto.dev/rdf/tag#equipRef> temp:equip1 ;"), point)
+    verifyFalse(point.contains("sys:hasRefField temp:Point.equipRef ;"), point)
     equip := instanceBlock(rdf, "equip1")
     verifyFalse(equip.contains("temp:Equip.points"), equip)
   }
 
   Void testQueryPathValidation()
   {
+    body := export(Str<|Point : Dict
+                        Holder : Dict { values: Query { point: Point? } }|>)
+    verify(body.contains("temp:Holder.values\n  a rdf:Property"), body)
+    verifyFalse(body.contains("sh:targetClass temp:Holder"), body)
+
     verifyUnsupportedFragments(
       Str<|Point : Dict
            Holder : Dict {
@@ -901,8 +1341,7 @@ class RdfTest : AbstractXetoTest
                points: Query<of:Point, inverse:"Point.equipRef">
              }
              Point : Dict { equipRef: Ref<of:Equip, maybe> }|>)
-    direct := propertyShape(rdf, "[ sh:inversePath temp:Point.equipRef ]")
-    verify(direct.contains("sh:class temp:Point ;"), direct)
+    verifyFalse(rdf.contains("sh:inversePath"), rdf)
   }
 
   Void testUnsupportedListItemTypesFailClosed()
@@ -947,9 +1386,9 @@ class RdfTest : AbstractXetoTest
                currency: Unit "\$"
              }|>)
 
-    verify(rdf.contains("sh:path temp:Reading.unit ;\n    sh:class qudt:Unit ;"), rdf)
+    verify(rdf.contains("sh:path <http://xeto.dev/rdf/tag#unit> ;\n    sh:class qudt:Unit ;"), rdf)
     verify(rdf.contains("sh:hasValue quantitykind:Temperature"), rdf)
-    verify(rdf.contains("sh:path temp:Reading.percent ;\n    sh:minCount 1 ;"), rdf)
+    verify(rdf.contains("sh:path <http://xeto.dev/rdf/tag#percent> ;\n    sh:minCount 1 ;"), rdf)
     verify(rdf.contains("sh:class qudt:QuantityValue ;"), rdf)
     verify(rdf.contains("sh:path qudt:numericValue ;"), rdf)
     verify(rdf.contains("sh:minInclusive \"0.0\"^^xsd:double ;"), rdf)
@@ -959,12 +1398,12 @@ class RdfTest : AbstractXetoTest
     verify(rdf.contains("sh:hasValue quantitykind:Power"), rdf)
 
     reading := instanceBlock(rdf, "reading1")
-    verify(reading.contains("temp:Reading.unit unit:DEG_F ;"), reading)
+    verify(reading.contains("<http://xeto.dev/rdf/tag#unit> unit:DEG_F ;"), reading)
     verify(reading.contains("qudt:numericValue \"50.0\"^^xsd:double ;"), reading)
     verify(reading.contains("qudt:unit unit:PERCENT"), reading)
     verify(reading.contains("qudt:numericValue \"1.0\"^^xsd:double ;"), reading)
     verify(reading.contains("qudt:unit unit:KiloW"), reading)
-    verify(reading.contains("temp:Reading.currency currency:USD ;"), reading)
+    verify(reading.contains("<http://xeto.dev/rdf/tag#currency> currency:USD ;"), reading)
 
     // QUDT ontology facts are external validation inputs, not copied output.
     verifyFalse(rdf.contains("unit:DEG_F a qudt:Unit"), rdf)
@@ -997,10 +1436,10 @@ class RdfTest : AbstractXetoTest
 
   private Str propertyShape(Str rdf, Str property)
   {
-    path := property.startsWith("[")
-      ? "sh:path ${property} ;"
-      : "sh:path temp:${property} ;"
-    start := rdf.index(path)
+    field := property.split('.').last
+    path := "<http://xeto.dev/rdf/tag#$field>"
+    rdf = resourceBlock(rdf, "temp:" + property.split('.').first + "-fields a sh:NodeShape ;")
+    start := rdf.index("sh:path $path ;")
     if (start == null) throw Err("Missing property shape for ${property}")
     close := "  ] ;"
     end := rdf.index(close, start)
