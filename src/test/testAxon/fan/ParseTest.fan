@@ -92,6 +92,61 @@ class ParseTest : Test
   }
 
 //////////////////////////////////////////////////////////////////////////
+// Await
+//////////////////////////////////////////////////////////////////////////
+
+  Void testAwait()
+  {
+    // legal positions
+    verifyExpr("await a")
+    verifyExpr("await a.b()")
+    verifyExpr("await a(b)->c")
+    verifyExpr("x: await a")
+    verifyExpr("x = await a")
+    verifyExpr("try await a catch b")
+    verifyExpr("x: try await a(b) catch (e) e")
+    verifyExpr("await if (a) b else c")
+    verifyAwait("do x: await a; await b; x = try await c catch 3; await x end",
+      "do\n  x: await a;\n  await b;\n  x = try await c catch 3;\n  await x;\nend\n")
+
+    // binds tighter than operators
+    verifyAwaitErr("await a + b")
+    verifyAwaitErr("await a == b")
+    verifyAwaitErr("x: await a ?: b")
+    verifyExprErr("await await a")
+    verifyExprErr("await -a")
+
+    // illegal positions
+    verifyAwaitErr("foo(await a)")
+    verifyAwaitErr("(await a).b")
+    verifyAwaitErr("x => await a")
+    verifyAwaitErr("() => do x: await a; x end")
+    verifyAwaitErr("if (a) await b")
+    verifyAwaitErr("return await a")
+    verifyAwaitErr("try a catch await b")
+    verifyAwaitErr("try do await a end catch b")
+    verifyAwaitErr("do if (a) do await b end end")
+    verifyAwaitErr("[await a]")
+    verifyAwaitErr("{x: await a}")
+    verifyAwaitErr("x: y: await a")
+
+    // only the root expr of parse
+    verifyErr(SyntaxErr#) { Parser("await a".in).parsePipeline }
+    verifyErr(SyntaxErr#) { Parser("() => await a".in).parseTopWithParams("f") }
+    verifyErr(SyntaxErr#) { Parser("await a".in).parseTopBody("f", FnParam[,], Etc.dict0) }
+  }
+
+  Void verifyAwait(Str s, Str expect)
+  {
+    verifyEq(Parser(s.in).parse.toStr, expect)
+  }
+
+  Void verifyAwaitErr(Str s)
+  {
+    verifyErrMsg(SyntaxErr#, "Await not allowed here") { Parser(s.in).parse }
+  }
+
+//////////////////////////////////////////////////////////////////////////
 // Pattern
 //////////////////////////////////////////////////////////////////////////
 

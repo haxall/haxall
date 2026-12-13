@@ -45,8 +45,10 @@ class Parser
   ** Parse any expression
   Expr parse()
   {
+    awaits = Expr[,]
     r := cur === Token.defcompKeyword ? defcomp("top", Etc.dict0) : expr
     verifyEof
+    checkAwaits(r)
     return r
   }
 
@@ -684,13 +686,50 @@ class Parser
   **
   ** Unary expression:
   **
-  **     <unaryExpr> :=  ("-" | "not") <termExpr>
+  **     <unaryExpr> :=  ("-" | "not") <termExpr> | <await>
+  **
   private Expr unaryExpr()
   {
+    if (cur === Token.awaitKeyword) return awaitExpr
     if (cur === Token.minus)      { consume; return Neg(termExpr).foldConst }
     if (cur === Token.notKeyword) { consume; return Not(termExpr).foldConst }
     return termExpr
   }
+
+  **
+  ** Await expression:
+  **
+  **     <await>  :=  "await" (<if> | <termExpr>)
+  **
+  private Expr awaitExpr()
+  {
+    if (awaits == null) throw awaitErr(curLoc)
+    consume
+    await := Await(cur === Token.ifKeyword ? ifExpr : termExpr)
+    awaits.add(await)
+    return await
+  }
+
+  ** Check each await is a top-level statement, the value of a
+  ** top-level def or assign, or the body of a top-level try
+  private Void checkAwaits(Expr root)
+  {
+    if (awaits.isEmpty) return
+    stmts := root.type === ExprType.block ? ((Block)root).exprs : [root]
+    stmts.each |stmt| { awaits.removeSame(awaitPos(stmt)) }
+    if (!awaits.isEmpty) throw awaitErr(awaits.first.loc)
+  }
+
+  ** Expr of a top-level statement that may be an await
+  private Expr awaitPos(Expr x)
+  {
+    if (x.type === ExprType.def) x = ((DefineVar)x).val
+    else if (x.type === ExprType.assign) x = ((Assign)x).rhs
+    if (x.type === ExprType.tryExpr) x = ((TryCatch)x).tryExpr
+    return x
+  }
+
+  private SyntaxErr awaitErr(FileLoc loc) { err("Await not allowed here", loc) }
 
   **
   ** Term expression:
@@ -1190,6 +1229,7 @@ class Parser
   private Str? curFuncName     // current name of base func
   private Int anonNum          // number of anonymous funcs
   private Bool inAxonParam
+  private Expr[]? awaits       // awaits parsed or null if not allowed
   private Str[]? bindNames     // pattern binding names while parsing case
 }
 

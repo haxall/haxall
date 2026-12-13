@@ -93,6 +93,25 @@ match is discarded with any names a pattern set before it failed.
 do not nest and nothing in a pattern reads from the database: a guard
 is the place for tests a pattern cannot express.
 
+## Await
+
+`Await` is a unary operator on a future.  It binds tighter than `+`
+and looser than a dot or call, as in C# and TypeScript.  The parser
+only allows it in the root expr of `Parser.parse`, in three positions:
+
+- a top-level statement
+- the value of a top-level def or assign
+- the body of a top-level `try`
+
+"Top-level" is the root expr or a statement of the root `do` block.
+The parser keeps each await it parses and `checkAwaits` matches them
+to the legal positions; any other await is a syntax error, including
+one in a lambda or a top-level func.  Every limit is a compile error
+so lifting one later changes no legal code.
+
+`Await.eval` raises an error.  A host that supports await runs the
+top-level statements itself and waits on the future of each await.
+
 ## Actor Local Context
 
 Fantom funcs find their context with `AxonContext.cur`, which

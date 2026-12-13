@@ -89,7 +89,8 @@ Legend for BNF Grammar:
     <rangeExpr>    :=  <addExpr> ".." <addExpr>
     <addExpr>      :=  <multExpr> (("+" | "-") <multExpr>)*
     <multExpr>     :=  <unaryExpr> (("*" | "/") <unaryExpr>)*
-    <unaryExpr>    :=  ("-" | "not") <termExpr>
+    <unaryExpr>    :=  ("-" | "not") <termExpr> | <await>
+    <await>        :=  "await" (<if> | <termExpr>)
     <termExpr>     :=  <termBase> <termChain>*
     <termBase>     :=  <var> | <typename> | <qname> | <groupedExpr> | <literal>
     <groupedExpr>  :=  "(" <expr> ")"

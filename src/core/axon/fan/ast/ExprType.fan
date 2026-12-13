@@ -56,6 +56,7 @@ enum class ExprType
   and("and"),
   or("or"),
   elvis("?:"),
+  await("await"),
 
   // binary compares
   eq("=="),

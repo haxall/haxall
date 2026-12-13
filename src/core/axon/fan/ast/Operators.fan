@@ -513,6 +513,18 @@ internal const class Neg : UnaryOp
 }
 
 @Js
+internal const class Await : UnaryOp
+{
+  new make(Expr operand) : super(operand) {}
+  override ExprType type() { ExprType.await }
+  override Obj? doEval(AxonContext cx)
+  {
+    throw err("Await not supported in this context", cx)
+  }
+  override Printer print(Printer out) { out.w("await ").expr(operand) }
+}
+
+@Js
 internal const abstract class BinaryMath : BinaryOp
 {
   new make(Expr lhs, Expr rhs) : super(lhs, rhs) {}
