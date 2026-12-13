@@ -48,8 +48,7 @@ class Parser
     awaits = Expr[,]
     r := cur === Token.defcompKeyword ? defcomp("top", Etc.dict0) : expr
     verifyEof
-    checkAwaits(r)
-    return r
+    return checkAwaits(r)
   }
 
   ** New style top where params come from Xeto
@@ -711,22 +710,19 @@ class Parser
   }
 
   ** Check each await is a top-level statement, the value of a
-  ** top-level def or assign, or the body of a top-level try
-  private Void checkAwaits(Expr root)
+  ** top-level def or assign, or the body of a top-level try.
+  ** A root that has an await is an async block.
+  private Expr checkAwaits(Expr root)
   {
-    if (awaits.isEmpty) return
+    if (awaits.isEmpty) return root
     stmts := root.type === ExprType.block ? ((Block)root).exprs : [root]
-    stmts.each |stmt| { awaits.removeSame(awaitPos(stmt)) }
+    stmts.each |stmt|
+    {
+      await := AsyncBlock.awaitOf(stmt)
+      if (await != null) awaits.removeSame(await)
+    }
     if (!awaits.isEmpty) throw awaitErr(awaits.first.loc)
-  }
-
-  ** Expr of a top-level statement that may be an await
-  private Expr awaitPos(Expr x)
-  {
-    if (x.type === ExprType.def) x = ((DefineVar)x).val
-    else if (x.type === ExprType.assign) x = ((Assign)x).rhs
-    if (x.type === ExprType.tryExpr) x = ((TryCatch)x).tryExpr
-    return x
+    return AsyncBlock(stmts)
   }
 
   private SyntaxErr awaitErr(FileLoc loc) { err("Await not allowed here", loc) }

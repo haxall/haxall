@@ -96,6 +96,23 @@ class RpcTest : AxonTest
       scope.set("this", comp)
     }
 
+    // path of getters on this is evaluated by the client
+    verifyRpc(Str<|[this.kid.a, this?.kid.b, this.kid.a.upper()]|>, Obj?["alpha", null, "ALPHA"]) |scope|
+    {
+      kid := CompObj()
+      kid.set("a", "alpha")
+      comp := CompObj()
+      comp.set("kid", kid)
+      scope.set("this", comp)
+    }
+
+    // lambda param stays in the expr and shadows a local
+    verifyRpc("[a, b].map(v => v + b)", Obj?[n(3), n(4)]) |scope|
+    {
+      scope.set("a", n(1))
+      scope.set("b", n(2))
+      scope.set("v", n(99))
+    }
   }
 
   Void verifyRpc(Str expr, Obj? expect, |AxonScope|? f := null)

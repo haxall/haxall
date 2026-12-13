@@ -201,24 +201,30 @@ internal const class TryCatch : Expr
     }
     catch (Err e)
     {
-      // if no error variable just evaluate catch block
-      if (errVarName == null) return catchExpr.eval(cx)
-
-      // extract exception as dict
-      Dict? tags
-      if (e is ThrowErr)
-      {
-        tags = Etc.dictSet(((ThrowErr)e).meta, "errTrace", e.traceToStr)
-      }
-      else
-      {
-        tags = Etc.makeDict(["err":Marker.val, "dis": e.toStr, "type": e.typeof.qname, "errTrace":e.traceToStr])
-      }
-
-      // update scope with errVarName variable and evaluate catch block
-      cx.curScope.set(errVarName, tags)
-      return catchExpr.eval(cx)
+      return onCatch(cx, e)
     }
+  }
+
+  ** Evaluate the catch block for an error
+  internal Obj? onCatch(AxonContext cx, Err e)
+  {
+    // if no error variable just evaluate catch block
+    if (errVarName == null) return catchExpr.eval(cx)
+
+    // extract exception as dict
+    Dict? tags
+    if (e is ThrowErr)
+    {
+      tags = Etc.dictSet(((ThrowErr)e).meta, "errTrace", e.traceToStr)
+    }
+    else
+    {
+      tags = Etc.makeDict(["err":Marker.val, "dis": e.toStr, "type": e.typeof.qname, "errTrace":e.traceToStr])
+    }
+
+    // update scope with errVarName variable and evaluate catch block
+    cx.curScope.set(errVarName, tags)
+    return catchExpr.eval(cx)
   }
 
   override Void walk(|Str key, Obj? val| f)
@@ -519,7 +525,7 @@ internal const class Await : UnaryOp
   override ExprType type() { ExprType.await }
   override Obj? doEval(AxonContext cx)
   {
-    throw err("Await not supported in this context", cx)
+    throw err("Await not in async block", cx)
   }
   override Printer print(Printer out) { out.w("await ").expr(operand) }
 }

@@ -83,7 +83,7 @@ class Printer
     isNewline = false
   }
 
-  internal Bool rpc
+  internal [Str:Expr]? rpcGets  // RPC mode: getter paths of this by var name
   private Int indentation := 0
   private Bool isNewline
   private StrBuf buf := StrBuf()

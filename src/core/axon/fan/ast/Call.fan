@@ -124,10 +124,10 @@ internal const class DotCall : Call
   override Printer print(Printer out)
   {
     // in RPC mode encode "this.foo" to "this_foo"
-    if (out.rpc)
+    if (out.rpcGets != null)
     {
       thisGet := AxonRpc.toThisGetVar(this)
-      if (thisGet != null) return out.w(thisGet)
+      if (thisGet != null) { out.rpcGets[thisGet] = this; return out.w(thisGet) }
     }
 
     out.atomicStart.atomic(args[0]).w(nullSafe ? "?." : ".").expr(func).wc('(')

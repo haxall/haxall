@@ -109,8 +109,33 @@ to the legal positions; any other await is a syntax error, including
 one in a lambda or a top-level func.  Every limit is a compile error
 so lifting one later changes no legal code.
 
-`Await.eval` raises an error.  A host that supports await runs the
-top-level statements itself and waits on the future of each await.
+A root with an await is an `AsyncBlock`, so a body with no await is
+still a plain `Block`.  `AsyncBlock.eval` runs the statements up to an
+await, evaluates its operand, and passes the rest of the body to
+`AxonContext.onAwait` as the ok and err callbacks:
+
+- `onAwait` is the one hook for a host.  The default returns
+  `onOk(val)` for a value that is not a future, and `Future.then` for
+  a `concurrent::Future`; that blocks in the Java VM.  So the result
+  of an async root is a value, or a future of its last statement
+- the callbacks run the rest in an `AsyncFrame` with the scope the
+  root started in, under `AxonContext.cur`.  A host that completes a
+  future outside an evaluation must install a context first
+- the catch of a `try await` is run by the err callback.  It also
+  gets an error raised before there is a future
+- `Await.eval` itself raises an error; only `AsyncBlock` runs one
+
+## RPC
+
+`AxonRpc.marshal` turns an expr into a dict a client sends to a
+server, and `AxonRpc.eval` runs it there.  The expr is sent as text
+with each value it needs as a tag:
+
+- a local var in scope is sent by value under its name.  A lambda
+  param is not in scope, so it stays in the expr
+- a path of bare getters on `this`, such as `this.foo.bar`, is
+  evaluated by the client and sent as the var `this_foo_bar`.  The
+  FFI reads each getter if the context has one, else `Comp.get`
 
 ## Actor Local Context
 

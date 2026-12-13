@@ -30,19 +30,26 @@ class AxonRpc
     vars := scope?.effective ?: cx.varsInScope
     acc := Str:Obj[:]
     acc.ordered = true
-    acc["_expr"] = marshalExpr(expr)
+    out := Printer()
+    out.rpcGets = Str:Expr[:]
+    acc["_expr"] = expr.print(out).toStr
+    out.rpcGets.each |x, name| { marshalVar(acc, name, evalThisGet(cx, scope, vars, x)) }
     expr.visit |x| { marshalVisit(vars, acc, x) }
     return Etc.dictFromMap(acc)
   }
 
-  ** Marshal the expression itself to a string with the rpc flag:
-  **  - `this.foo => _this_foo`
-  private static Str marshalExpr(Expr expr)
+  ** Evaluate a getter path of `this` on the client side.  With an
+  ** FFI it is an ordinary dot call; without one a dot would call a
+  ** top-level func, so each getter is read as a comp slot
+  private static Obj? evalThisGet(AxonContext cx, AxonScope? scope, Str:Obj? vars, Expr expr)
   {
-    out := Printer()
-    out.rpc = true
-    expr.print(out)
-    return out.toStr
+    if (cx.ffi != null) return scope == null ? expr.eval(cx) : cx.evalExpr(expr, scope)
+    if (expr.type === ExprType.var) return vars["this"] ?: throw Err("'this' not bound")
+    dot := (DotCall)expr
+    target := evalThisGet(cx, scope, vars, dot.args[0])
+    if (target == null && dot.nullSafe) return null
+    comp := target as Comp ?: throw Err("Not a Comp: this.$dot.funcName")
+    return comp.get(dot.funcName)
   }
 
   ** Walk tree looking for Var nodes that are varaiables context (vs top funcs)
@@ -64,17 +71,6 @@ class AxonRpc
 
       // marshal the value
       marshalVar(acc, name, val)
-      return
-    }
-
-    // check for "this.foo" and encode as "this_foo"
-    thisGetKey := toThisGetVar(expr)
-    if (thisGetKey != null)
-    {
-      name := ((DotCall)expr).funcName
-      comp := scope["this"] as Comp ?: throw Err("'this' not bound to Comp")
-      val  := comp.get(name)
-      marshalVar(acc, thisGetKey, val)
     }
   }
 
@@ -82,27 +78,19 @@ class AxonRpc
   private static Void marshalVar(Str:Obj acc, Str name, Obj? val)
   {
     if (val == null) val = None.val
-    acc.add(name, XetoUtil.toHaystack(val))
+    acc[name] = XetoUtil.toHaystack(val)
   }
 
-  ** Return if expr is a "this.foo" then flatten to "this_foo", else null
+  ** If the expr is a path of bare getters on `this` such as
+  ** "this.foo.bar" then flatten to "this_foo_bar", else null
   internal static Str? toThisGetVar(Expr expr)
   {
-    // only care about this.bar
+    if (expr.type === ExprType.var) return ((Var)expr).name == "this" ? "this" : null
     if (expr.type !== ExprType.dotCall) return null
     dot := (DotCall)expr
-
-    // only care if bare field getter
     if (!dot.bareName) return null
-
-    // only care if target is the "this" variable
-    if (dot.args[0].type !== ExprType.var) return null
-    var := (Var)dot.args[0]
-    if (var.name != "this") return null
-
-
-    // this is a match
-    return "this_$dot.funcName"
+    base := toThisGetVar(dot.args[0])
+    return base == null ? null : base + "_" + dot.funcName
   }
 
 //////////////////////////////////////////////////////////////////////////

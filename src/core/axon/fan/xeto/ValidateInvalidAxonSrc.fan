@@ -12,10 +12,9 @@ using xetom
 using haystack
 
 **
-** Build-only rule which checks AxonSrc parses.  Source is parsed as a
-** pipeline: a func body or expression is a pipeline of one, and ion
-** UiFunc bodies chain exprs with "|".  So server code which wrongly
-** uses "|" passes here and only fails at runtime.
+** Build-only rule which checks AxonSrc parses.  Source is parsed as
+** an expression, which allows the await of ion client side Axon.  So
+** a top-level func that uses await passes here and fails at runtime.
 **
 @Js
 internal const class ValidateInvalidAxonSrc : ValidateRule
@@ -31,7 +30,7 @@ internal const class ValidateInvalidAxonSrc : ValidateRule
     src := s.val?.toStr
     if (src == null) return
     try
-      Parser(src.in, loc).parsePipeline
+      Parser(src.in, loc).parse
     catch (SyntaxErr e)
       s.emit(Etc.dict1("err", "line $e.loc.line: $e.msg"))
   }

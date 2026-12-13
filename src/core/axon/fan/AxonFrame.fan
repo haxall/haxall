@@ -57,6 +57,28 @@ internal final class EvalFrame : AxonFrame
 }
 
 **************************************************************************
+** AsyncFrame
+**************************************************************************
+
+**
+** AsyncFrame is used to run the rest of an async block after an await
+**
+@Js
+internal final class AsyncFrame : AxonFrame
+{
+  new make(AxonScope scope, |AxonContext->Obj?| f) : super(scope)
+  {
+    this.f = f
+  }
+
+  override Obj? run(AxonContext cx) { f(cx) }
+
+  override Fn? func() { null }
+
+  private |AxonContext->Obj?| f
+}
+
+**************************************************************************
 ** CallFrame
 **************************************************************************
 

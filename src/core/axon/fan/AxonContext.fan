@@ -168,10 +168,32 @@ abstract class AxonContext : HaystackContext, CompContext
   ** Evaluate an expression inside a given scope
   @NoDoc Obj? evalExpr(Expr expr, AxonScope? scope := null)
   {
+    runTop(EvalFrame(scope ?: AxonScope(), expr))
+  }
+
+  ** Run a frame where a return is the result
+  private Obj? runTop(AxonFrame frame)
+  {
     try
-      return run(EvalFrame(scope ?: AxonScope(), expr))
+      return run(frame)
     catch (ReturnErr e)
       return ReturnErr.take(this)
+  }
+
+  ** Callback for an await.  If the value is not a future return
+  ** 'onOk(val)'.  Else call 'onOk' or 'onErr' when it completes and
+  ** return a future of what the callback returns.  The callbacks must
+  ** be called with a current context.  The default handles any
+  ** `concurrent::Future`; it blocks in the Java VM.
+  @NoDoc virtual Obj? onAwait(Obj? val, |Obj?->Obj?| onOk, |Err->Obj?| onErr)
+  {
+    val is Future ? ((Future)val).then(onOk, onErr) : onOk(val)
+  }
+
+  ** Run the rest of an async block in the scope it started in
+  internal Obj? runAsync(AxonScope scope, |AxonContext->Obj?| f)
+  {
+    runTop(AsyncFrame(scope, f))
   }
 
 //////////////////////////////////////////////////////////////////////////
