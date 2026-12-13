@@ -112,6 +112,15 @@ const mixin IUserExt : SysExt
   ** Get the Folio database where user recs are stored
   @NoDoc abstract Folio db()
 
+  ** Send 401 with the Session-Err code to the page of a lost session.
+  ** The page is a request with the Attest-Key header.  Codes are
+  ** "notFound" and "invalidAttestKey".
+  @NoDoc static Void sendSessionErr(WebRes res, Str code, Str msg)
+  {
+    res.headers["Session-Err"] = code
+    res.sendErr(401, msg)
+  }
+
 }
 
 **************************************************************************

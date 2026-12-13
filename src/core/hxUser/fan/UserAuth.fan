@@ -80,18 +80,25 @@ internal class UserAuth
     key := req.cookies[ext.cookieName]
     if (key == null) return null
 
+    // attestation key is sent by requests from a page
+    attestKey := req.headers["Attest-Key"]
+
     // check if cookie maps to a live session
     session := ext.sessions.get(key, false)
-    if (session == null) return null
+    if (session == null)
+    {
+      // page load falls thru to login; request from a page gets 401
+      if (attestKey != null) IUserExt.sendSessionErr(res, "notFound", "Session not found")
+      return null
+    }
 
     // check if we have a attestation key
-    attestKey := req.headers["Attest-Key"]
     if (attestKey != null)
     {
       // verify attestation key against session
       if (session.attestKey != attestKey)
       {
-        res.sendErr(400, "Invalid Attest-Key")
+        IUserExt.sendSessionErr(res, "invalidAttestKey", "Invalid Attest-Key")
         return null
       }
     }

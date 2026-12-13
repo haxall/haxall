@@ -107,6 +107,7 @@ abstract class ApiTest : HxTest
     verifyAuthErrJson
     verifyAuthBadHeaderJson
     verifyAuthChallengeNotJson
+    verifySessionErr
   }
 
   Void cleanup()
@@ -275,6 +276,36 @@ abstract class ApiTest : HxTest
     verifyNotNull(wc.resHeaders["WWW-Authenticate"])
     verifyNotEq(wc.resHeaders["Content-Type"], "application/json")
     verifyEq(wc.resStr, "")
+    wc.close
+    trace(wc, null, null)
+  }
+
+  ** The page of a cookie session sends the Attest-Key header.  If its
+  ** session is lost it gets a 401 with the Session-Err code.
+  Void verifySessionErr()
+  {
+    session := sys.session.open(sys.user.read("alice"), Etc.dict1("web", Marker.val))
+    name    := sys.info.type.isSkySpark ? sys->auth->authCookie : sys.user->cookieName
+    cookie  := "$name=$session.key"
+
+    verifySessionReq("$name=bogus", session.attestKey, 401, "notFound")
+    verifySessionReq(cookie,        "bogus",           401, "invalidAttestKey")
+    verifySessionReq(cookie,        session.attestKey, 200, null)
+
+    sys.session.close(session)
+    verifySessionReq(cookie,        session.attestKey, 401, "notFound")
+  }
+
+  private Void verifySessionReq(Str cookie, Str attestKey, Int code, Str? err)
+  {
+    wc := WebClient(uri + `about`)
+    wc.followRedirects = false
+    wc.reqHeaders["Attest-Key"] = attestKey
+    wc.reqHeaders["Cookie"] = cookie
+    wc.writeReq
+    wc.readRes
+    verifyEq(wc.resCode, code)
+    verifyEq(wc.resHeaders["Session-Err"], err)
     wc.close
     trace(wc, null, null)
   }
