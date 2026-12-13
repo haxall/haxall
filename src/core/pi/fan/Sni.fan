@@ -546,6 +546,19 @@ const class Sni
     rebuild(tail.dup.add(name), emptyParams, false)
   }
 
+  ** Parent container, dropping any params and frag.  The parent of
+  ** a provider is home, and home has no parent.  Return null if there
+  ** is no parent.
+  **
+  **     /dev/a/b.txt?view=xxx parent => /dev/a/
+  **     /dev/a/b/ parent => /dev/a/
+  **     /dev parent => /
+  Sni? parent()
+  {
+    if (tail.isEmpty) return provider.isEmpty ? null : home
+    return rebuild(tail[0..-2], emptyParams, true, null)
+  }
+
   ** Append a trailing slash, dropping any params
   **
   **     /dev/a/b?view=xxx plusSlash => /dev/a/b/
