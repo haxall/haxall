@@ -53,10 +53,6 @@ const class AxonThunkFactory : ThunkFactory
     axon := spec.meta["axon"]?.toStr
     if (axon != null) return createAxon(spec, meta, axon)
 
-    // check js source
-    code := spec.meta["js"] as Str
-    if (code != null) return createJavaScript(spec, meta, code)
-
     throw UnsupportedErr("Cannot resolve thunk: $spec [pod:$pod]")
   }
 
@@ -113,7 +109,7 @@ const class AxonThunkFactory : ThunkFactory
 // Axon
 //////////////////////////////////////////////////////////////////////////
 
-  virtual TopFn? createAxon(Spec spec, Dict meta, Str src)
+  private TopFn createAxon(Spec spec, Dict meta, Str src)
   {
     name   := spec.name
     qname  := meta->qname
@@ -137,15 +133,6 @@ const class AxonThunkFactory : ThunkFactory
       }
       return FnParam(p.name, def)
     }
-  }
-
-//////////////////////////////////////////////////////////////////////////
-// JavaScript
-//////////////////////////////////////////////////////////////////////////
-
-  virtual TopFn? createJavaScript(Spec spec, Dict meta, Str src)
-  {
-    throw UnsupportedErr("JavaScript functions not supported")
   }
 
 //////////////////////////////////////////////////////////////////////////

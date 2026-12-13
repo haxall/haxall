@@ -74,7 +74,7 @@ const abstract class ThunkFactory
   ** Factory for the VM - implementation lives in Axon
   static once ThunkFactory cur()
   {
-    (Type.find("ion::UiThunkFactory", false) ?: Type.find("axon::AxonThunkFactory")).make
+    Type.find("axon::AxonThunkFactory").make
   }
 
   ** Factory hook for spec functions
