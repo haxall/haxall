@@ -77,15 +77,8 @@ const class AxonThunkFactory : ThunkFactory
     type := (Type?)XetoUtil.fantomFuncTypeNames(lib).eachWhile |n| { pod.type(n, false) }
     if (type == null) return null
 
-    // method name is same as func; special cases handled with _name
-    methodName := spec.name
-    if (lib.name == "axon")
-    {
-      n := methodName
-      if (n == "toStr" || n == "as" || n == "is" || n == "equals" || n == "trap" || n == "echo")
-        methodName = "_" + n
-    }
-    method := type.method(methodName, false)
+    // method name is same as func, or _name for a reserved name
+    method := type.method(XetoUtil.toFantomSlotName(spec.name), false)
     if (method == null) return null
 
     // verify method has facet

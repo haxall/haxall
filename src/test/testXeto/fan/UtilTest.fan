@@ -664,6 +664,18 @@ class UtilTest : AbstractXetoTest
     verifyEq(XetoUtil.camelToDotted("FooBar", '-'), "foo-bar")
     verifyEq(XetoUtil.camelToDashed("FooBar"), "foo-bar")
 
+    // xeto slot name <-> fantom slot name
+    verifyFantomSlotName("foo",      "foo")
+    verifyFantomSlotName("readonly", "ro")
+    verifyFantomSlotName("new",      "_new")
+    verifyFantomSlotName("is",       "_is")
+    verifyFantomSlotName("default",  "def")
+    verifyFantomSlotName("switch",   "_switch")
+    verifyFantomSlotName("equals",   "_equals")
+    verifyFantomSlotName("toStr",    "_toStr")
+    verifyFantomSlotName("echo",     "_echo")
+    verifyEq(XetoUtil.fromFantomSlotName("_foo"), "_foo")
+
     // isQname
     verifyEq(XetoUtil.isQname("foo::Bar"), true)
     verifyEq(XetoUtil.isQname("foo.bar::Baz"), true)
@@ -715,6 +727,12 @@ class UtilTest : AbstractXetoTest
     verifyEq(XetoUtil.qnameToSlotPath("foo.bar::Bar.x"), "x")
     verifyEq(XetoUtil.qnameToSlotPath("foo.bar::Bar.x.y"), "x.y")
     verifyEq(XetoUtil.qnameToSlotPath("foo.bar::Bar.x.y.z"), "x.y.z")
+  }
+
+  Void verifyFantomSlotName(Str xeto, Str fantom)
+  {
+    verifyEq(XetoUtil.toFantomSlotName(xeto), fantom)
+    verifyEq(XetoUtil.fromFantomSlotName(fantom), xeto)
   }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2103,5 +2121,3 @@ internal class TestNameDictReader : NameDictReader
   Obj[] vals
   Int i
 }
-*/
-

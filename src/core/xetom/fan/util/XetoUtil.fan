@@ -586,6 +586,37 @@ const class XetoUtil
     return base.type !== x.type
   }
 
+  ** Map a xeto slot name to the name of its Fantom slot: a value
+  ** slot is a field and a func slot is a method.
+  **  - `readonly` is `ro` and `default` is `def`
+  **  - any other Fantom keyword or a slot of `sys::Obj` has a
+  **    leading underbar: `_new`, `_is`, `_equals`
+  **  - any other name is itself
+  static Str toFantomSlotName(Str name)
+  {
+    if (name == "readonly") return "ro"
+    if (name == "default") return "def"
+    return fantomReserved.containsKey(name) ? "_" + name : name
+  }
+
+  ** Map the name of a Fantom slot to the xeto slot name which is
+  ** mapped to it.  A Fantom `def` is `default` here, but may also be a
+  ** xeto slot named `def`, so check for that name first.
+  static Str fromFantomSlotName(Str name)
+  {
+    if (name == "ro") return "readonly"
+    if (name == "def") return "default"
+    return name.startsWith("_") && fantomReserved.containsKey(name[1..-1]) ? name[1..-1] : name
+  }
+
+  ** Fantom keywords and the slots of sys::Obj
+  private static const Str:Str fantomReserved := Str:Str[:].setList(
+    ("abstract as assert break case catch class const continue default do else false final " +
+     "finally for foreach if internal is isnot it mixin native new null once override private " +
+     "protected public readonly return static super switch this throw true try using virtual " +
+     "volatile void while " +
+     "compare echo equals hash isImmutable make toImmutable toStr trap typeof with").split)
+
   ** Map lib to the candidate type names for its Fantom funcs class
   ** in priority order.  If the lib declares libExt then that spec name
   ** minus its Ext suffix is the only candidate.  Otherwise try the full

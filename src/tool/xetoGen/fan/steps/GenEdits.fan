@@ -57,7 +57,7 @@ internal class GenEdits : Step
     // extra @Api methods with no spec
     t.slots.each |s|
     {
-      if (t.spec.slotOwn(toFuncSpecName(s.name), false) == null)
+      if (specSlot(t, s.name) == null)
         err("No spec func for @Api method: $s.name", t.loc)
     }
   }
@@ -108,17 +108,11 @@ internal class GenEdits : Step
     return s.toStr
   }
 
-  ** Fantom method may be prefixed with underscore when the func
-  ** name collides with an Obj slot or keyword such as _equals
+  ** Fantom method of a func, such as _equals for a reserved name
   private ASlot? findFunc(AType t, Str name)
   {
-    t.slots.find |s| { s.name == name || s.name == "_" + name }
-  }
-
-  ** Map underscore prefixed method name back to spec func name
-  private Str toFuncSpecName(Str n)
-  {
-    n.startsWith("_") ? n[1..-1] : n
+    fanName := toFanBaseName(name)
+    return t.slots.find |s| { s.name == fanName }
   }
 
   ** Sync func doc from spec doc; the omitDocs meta tag strips
@@ -290,7 +284,7 @@ internal class GenEdits : Step
     lines := t.file.lines
     t.slots.each |s|
     {
-      x := t.spec.slotOwn(toXetoName(s.name), false)
+      x := specSlot(t, s.name)
       if (x != null && !isSkipped(t, x)) return
       start := s.lines.start
       endEx := s.lines.end + 1
@@ -523,10 +517,14 @@ internal class GenEdits : Step
   private Str toFanName(Spec x) { toFanBaseName(x.name) }
 
   ** Map xeto slot name to Fantom slot name
-  private Str toFanBaseName(Str n) { n == "readonly" ? "ro" : n }
+  private Str toFanBaseName(Str n) { XetoUtil.toFantomSlotName(n) }
 
-  ** Map Fantom slot name to xeto slot name
-  private Str toXetoName(Str n) { n == "ro" ? "readonly" : n }
+  ** Spec slot of a Fantom slot name.  Two names may map to one
+  ** Fantom name (`def` and `default`), so try the name itself first
+  private Spec? specSlot(AType t, Str n)
+  {
+    t.spec.slotOwn(n, false) ?: t.spec.slotOwn(XetoUtil.fromFantomSlotName(n), false)
+  }
 
   ** Spec doc formatted as fandoc comment lines with given indent.
   ** Type level indent zero wraps with leading/trailing bare ** lines.
