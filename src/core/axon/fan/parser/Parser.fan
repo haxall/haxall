@@ -85,20 +85,6 @@ class Parser
     return fn
   }
 
-  ** Parse a list of expressions separated by "|" pipe.
-  Expr[] parsePipeline()
-  {
-    acc := Expr[,]
-    acc.add(expr)
-    while (cur === Token.pipe)
-    {
-      consume
-      acc.add(expr)
-    }
-    verifyEof
-    return acc
-  }
-
   ** Parse either type name, type qname, or default expression
   protected Expr axonParam()
   {

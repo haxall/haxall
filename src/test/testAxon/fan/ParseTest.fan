@@ -131,7 +131,6 @@ class ParseTest : Test
     verifyAwaitErr("x: y: await a")
 
     // only the root expr of parse
-    verifyErr(SyntaxErr#) { Parser("await a".in).parsePipeline }
     verifyErr(SyntaxErr#) { Parser("() => await a".in).parseTopWithParams("f") }
     verifyErr(SyntaxErr#) { Parser("await a".in).parseTopBody("f", FnParam[,], Etc.dict0) }
   }
@@ -175,65 +174,6 @@ class ParseTest : Test
   {
     SwitchExpr e := Parser("switch (x) case $src => 0 end".in).parse
     return e.cases.first.pattern
-  }
-
-//////////////////////////////////////////////////////////////////////////
-// Pipeline
-//////////////////////////////////////////////////////////////////////////
-
-  Void testPipeline()
-  {
-    verifyPipeline("x", ["x"])
-    verifyPipeline("x | y", ["x", "y"])
-    verifyPipeline("x | y | z", ["x", "y", "z"])
-    verifyPipeline("x | y | z", ["x", "y", "z"])
-    verifyPipeline("foo() | bar() | 3 + n", ["foo()", "bar()", "3 + n"])
-
-    verifyPipeline(
-      Str<|do
-             foo().bar()
-             echo(123)
-           end | do
-             bar()
-           end
-
-           |
-
-           do
-             baz()
-             qux()
-           end|>,
-          ["do
-              (foo()).bar();
-              echo(123);
-            end",
-            "do
-               bar();
-             end",
-             "do
-                baz();
-                qux();
-              end"])
-
-
-    verifyPipelineErr("x.")
-    verifyPipelineErr("x |")
-    verifyPipelineErr("x | foo(")
-  }
-
-  Void verifyPipeline(Str s, Str[] expect)
-  {
-    actual := Parser(s.in).parsePipeline
-    verifyEq(actual.size, expect.size)
-    actual.each |a, i|
-    {
-      verifyEq(a.toStr.trim, expect[i])
-    }
-  }
-
-  Void verifyPipelineErr(Str s)
-  {
-    verifyErr(SyntaxErr#) { verifyPipeline(s, Str[,]) }
   }
 
 //////////////////////////////////////////////////////////////////////////
