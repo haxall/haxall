@@ -124,6 +124,11 @@ await, evaluates its operand, and passes the rest of the body to
 - the catch of a `try await` is run by the err callback.  It also
   gets an error raised before there is a future
 - `Await.eval` itself raises an error; only `AsyncBlock` runs one
+- the error var of a `catch` is a dict.  For a `XetoErr` it starts
+  with the meta of the error, so the tags a server sent with a remote
+  error are there
+- `throw` of a Fantom `Err`, which only an FFI can make, raises it as
+  it is.  A client throws `CancelledErr()` to stop with nothing shown
 
 ## RPC
 

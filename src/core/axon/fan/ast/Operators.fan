@@ -132,6 +132,7 @@ internal const class Throw : Expr
   override Obj? eval(AxonContext cx)
   {
     raw := expr.eval(cx)
+    if (raw is Err) throw raw
 
     tags := Str:Obj[:]
     if (raw is Dict)
@@ -219,7 +220,14 @@ internal const class TryCatch : Expr
     }
     else
     {
-      tags = Etc.makeDict(["err":Marker.val, "dis": e.toStr, "type": e.typeof.qname, "errTrace":e.traceToStr])
+      // meta of the error such as that of a remote error wins
+      acc := Str:Obj[:]
+      (e as XetoErr)?.meta?.each |v, n| { acc[n] = v }
+      acc["err"] = Marker.val
+      acc["type"] = e.typeof.qname
+      if (acc["dis"] == null) acc["dis"] = e.toStr
+      if (acc["errTrace"] == null) acc["errTrace"] = e.traceToStr
+      tags = Etc.makeDict(acc)
     }
 
     // update scope with errVarName variable and evaluate catch block

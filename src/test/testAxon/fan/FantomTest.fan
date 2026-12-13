@@ -184,6 +184,57 @@ class FantomTest : HaystackTest
     finally Actor.locals.remove(AxonContext.actorLocalsKey)
   }
 
+//////////////////////////////////////////////////////////////////////////
+// Errs
+//////////////////////////////////////////////////////////////////////////
+
+  Void testErrs()
+  {
+    // throw of a Fantom err raises it as it is
+    verifyErrMsg(CancelledErr#, "stop") { eval(Str<|throw CancelledErr("stop")|>) }
+    verifyErrMsg(CancelledErr#, "stop") { eval(Str<|do x: CancelledErr("stop"); throw x; end|>) }
+    verifyErrMsg(FantomExErr#, "boom")  { eval(Str<|throw FantomExErr("boom", {foo})|>) }
+
+    // throw of anything else is still a ThrowErr
+    verifyErr(ThrowErr#) { eval(Str<|throw "stop"|>) }
+    verifyErr(ThrowErr#) { eval(Str<|throw FantomEx()|>) }
+
+    // catch var of a plain err
+    //          expr                                           expect
+    verifyCatch(Str<|throw CancelledErr("stop")|>,             ["dis":"sys::CancelledErr: stop", "type":"sys::CancelledErr"])
+    verifyCatch(Str<|FantomEx.fail("boom")|>,                  ["dis":"sys::ArgErr: boom", "type":"sys::ArgErr"])
+
+    // catch var of a XetoErr has its meta
+    verifyCatch(Str<|throw FantomExErr("boom", {})|>,          ["dis":"testAxon::FantomExErr: boom", "type":"testAxon::FantomExErr"])
+    verifyCatch(Str<|throw FantomExErr("boom", {foo, n:3})|>,  ["dis":"testAxon::FantomExErr: boom", "type":"testAxon::FantomExErr", "foo":m, "n":n(3)])
+
+    // dis and errTrace of the meta win; err and type do not
+    verifyCatch(Str<|throw FantomExErr("boom", {dis:"remote", errTrace:"trace", errType:"x::Y", type:"x", err:"x"})|>,
+      ["dis":"remote", "errTrace":"trace", "errType":"x::Y", "type":"testAxon::FantomExErr"])
+
+    // EvalErr has the meta of its cause
+    verifyCatch(Str<|throw FantomEx.wrap(FantomExErr("boom", {foo, dis:"remote"}))|>, ["dis":"remote", "type":"axon::EvalErr", "foo":m])
+    verifyCatch(Str<|throw FantomEx.wrap(CancelledErr("stop"))|>,                    ["dis":"axon::EvalErr: failed", "type":"axon::EvalErr"])
+
+    // ThrowErr is its own meta
+    verifyCatch(Str<|throw {dis:"bad", foo}|>, ["dis":"bad", "foo":m])
+  }
+
+  ** Verify the tags of the error var of a catch; `err` and `errTrace`
+  ** are always there
+  Void verifyCatch(Str expr, Str:Obj expect)
+  {
+    Dict e := eval("try $expr catch (e) e")
+    verifyEq(e["err"], m, expr)
+    verifyEq(e["errTrace"] is Str, true, expr)
+    expect.each |v, n| { verifyEq(e[n], v, "$expr $n") }
+    verifyEq(Etc.dictNames(e).sort, expect.keys.addAll(["err", "errTrace"]).unique.sort, expr)
+  }
+
+//////////////////////////////////////////////////////////////////////////
+// Utils
+//////////////////////////////////////////////////////////////////////////
+
   Void verifyEval(Str expr, Obj? expect)
   {
     actual := eval(expr)
@@ -226,6 +277,9 @@ class FantomEx
 
   static Filter filter1(Filter x) { x }
 
+  static Obj? fail(Str msg) { throw ArgErr(msg) }
+  static Err wrap(Err cause) { EvalErr("failed", AxonContext.cur, FileLoc.unknown, cause) }
+
   static Obj? fn0(|->Obj?| f) { f() }
   static Number[] fn1(Number[] list, |Number->Number| f) { list.map(f) }
   static Obj[] fn2(|Obj? a, Obj? b->Obj| f) { f("a", "b") }
@@ -233,6 +287,17 @@ class FantomEx
   static Obj[] fn4(|Obj? a, Obj? b, Obj? c, Obj? d->Obj| f) { f("a", "b", "c", "d") }
   static Obj[] fn5(|Obj? a, Obj? b, Obj? c, Obj? d, Obj? e->Obj| f) { f("a", "b", "c", "d", "e") }
   static Obj[] fn6(|Obj? a, Obj? b, Obj? c, Obj? d, Obj? e, Obj? f->Obj| f) { f("a", "b", "c", "d", "e", "f") }
+}
+
+**************************************************************************
+** FantomExErr
+**************************************************************************
+
+@Js
+const class FantomExErr : XetoErr
+{
+  new make(Str msg, Dict meta) : super(msg) { this.meta = meta }
+  override const Dict meta
 }
 
 **************************************************************************
