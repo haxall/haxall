@@ -198,8 +198,7 @@ class RdfExporter : Exporter
         {
           tag := tagIri(name)
           path := name == "spec" ? qnameToUri("sys::spec") : "<$tag>"
-          w("  sh:property [ sh:path $path ; sh:maxCount 0 ] ; ").w(absentFieldEvidence("hasMarker", tag))
-            .w(" ; ").w(absentFieldEvidence("emptyMultiRef", tag)).w(" ;").nl
+          w("  sh:property [ sh:path $path ; sh:maxCount 0 ] ; ").w(absentMarker(tag)).w(" ;").nl
         }
         else if (declarations.first?.isGlobal == true && hasFieldConstraint(declarations.first))
           mixinGlobalConstraint(type, declarations.first)
@@ -500,8 +499,7 @@ class RdfExporter : Exporter
   private Void mixinGlobalConstraint(Spec target, Spec slot)
   {
     tag := tagIri(slot.name)
-    noMarker := absentFieldEvidence("hasMarker", tag)
-    noEmpty := absentFieldEvidence("emptyMultiRef", tag)
+    noMarker := absentMarker(tag)
     path := slot.name == "spec" ? qnameToUri("sys::spec") : "<$tag>"
     w("  sh:or ( ")
     // Reusable shapes have already resolved this field against the requested type.
@@ -522,22 +520,18 @@ class RdfExporter : Exporter
     classIris := |Str[] names->Str| { names.sort.map |name->Str| { qnameToUri(name) }.join(" ") }
     if (!owners.isEmpty)
       w("[ sh:property [ sh:path rdf:type ; sh:qualifiedValueShape [ sh:in ( ").w(classIris(owners)).w(" ) ] ; sh:qualifiedMinCount 1 ] ] ")
-    w("[ sh:property [ sh:path $path ; sh:maxCount 0 ] ; $noMarker ; $noEmpty ] [ ")
+    w("[ sh:property [ sh:path $path ; sh:maxCount 0 ] ; $noMarker ] [ ")
     if (!ambiguous.isEmpty)
       w("sh:property [ sh:path rdf:type ; sh:not [ sh:in ( ").w(classIris(ambiguous)).w(" ) ] ] ; ")
-    if (slot.type.qname != "sys::Obj")
-    {
-      if (!slot.type.isMarker) w(noMarker).w(" ; ")
-      if (!slot.type.isMultiRef) w(noEmpty).w(" ; ")
-    }
+    if (slot.type.qname != "sys::Obj" && !slot.type.isMarker) w(noMarker).w(" ; ")
     if (slot.type.isMarker) w("sh:property [ sh:path $path ; sh:maxCount 0 ]")
     else propShape(target, slot)
     w(" ] ) ;").nl
   }
 
-  private static Str absentFieldEvidence(Str predicate, Str tag)
+  private static Str absentMarker(Str tag)
   {
-    return "sh:property [ sh:path xetoRdf:$predicate ; sh:not [ sh:in ( <$tag> ) ] ]"
+    return "sh:property [ sh:path xetoRdf:hasMarker ; sh:not [ sh:in ( <$tag> ) ] ]"
   }
 
   private Void hasMarker(Spec slot)
@@ -596,7 +590,7 @@ class RdfExporter : Exporter
                  type.qname != "sys::UnitQuantity"
     datatype := isLiteral ? scalarDatatype(type) : null
     if (datatype == "xsd:string" && slot.isMaybe && !slot.isGlobal)
-      w("  ").w(absentFieldEvidence("hasMarker", tagIri(slot.name))).w(" ;").nl
+      w("  ").w(absentMarker(tagIri(slot.name))).w(" ;").nl
     if (type.qname == "sys::Unit")
     {
       sh["class"] = "qudt:Unit"
@@ -679,11 +673,7 @@ class RdfExporter : Exporter
     path := "<" + tagIri(slot.name) + ">"
     if (slot.name == "spec") path = qnameToUri("sys::spec")
 
-    if (hasMinCount && type.isMultiRef)
-    {
-      w("  sh:node [ sh:or ( [ sh:property [ sh:path $path ; sh:minCount 1 ] ] [ sh:property [ sh:path xetoRdf:emptyMultiRef ; sh:hasValue $path ] ] ) ] ;").nl
-    }
-    else if (hasMinCount) sh["minCount"] = "1"
+    if (hasMinCount) sh["minCount"] = "1"
     if (hasMaxCount) sh["maxCount"] = "1"
 
     // A nominal lookup record exposes its own selection. For an inline
@@ -1924,7 +1914,6 @@ class RdfExporter : Exporter
     refs := val as List
     if (refs != null)
     {
-      if (refs.isEmpty) w(indent).w("xetoRdf:emptyMultiRef ").w(property).w(" ;").nl
       refs.each |item|
       {
         ref := item as Ref ?: throw UnsupportedErr("Expected Ref item for ${property}, not ${item.typeof}")
@@ -1936,15 +1925,12 @@ class RdfExporter : Exporter
     // Source-declared MultiRef blocks remain Dicts in Lib.instances; their
     // generated slots carry the same refs returned by instantiated Ref[].
     dict := val as Dict ?: throw UnsupportedErr("Expected Ref, Ref[], or MultiRef Dict for ${property}, not ${val.typeof}")
-    empty := true
     dict.each |item, name|
     {
       if (name == "id" || name == "spec") return
       ref := item as Ref ?: throw UnsupportedErr("Expected Ref item for ${property}.${name}, not ${item.typeof}")
-      empty = false
       instanceRefValue(property, ref, indent)
     }
-    if (empty) w(indent).w("xetoRdf:emptyMultiRef ").w(property).w(" ;").nl
   }
 
   private Void instanceRefValue(Str property, Ref ref, Str indent)

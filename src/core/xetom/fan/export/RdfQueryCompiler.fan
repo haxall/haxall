@@ -161,8 +161,7 @@ class RdfQueryCompiler
       guard = " ; sh:or ( [ $computed ] [ sh:property [ sh:path rdf:type ; sh:qualifiedValueShape [ sh:in ( $terms ) ] ; sh:qualifiedMinCount 1 ] ] )"
     }
     evidence := RdfQuerySparqlCompiler.iriToken(RdfExporter.rdfNamespace + "hasMarker")
-    empty := RdfQuerySparqlCompiler.iriToken(RdfExporter.rdfNamespace + "emptyMultiRef")
-    return "sh:or ( [ sh:property [ sh:path $path ; sh:minCount 1 ]$guard ] [ sh:property [ sh:path [ sh:alternativePath ( $evidence $empty ) ] ; sh:hasValue $path ] ] )"
+    return "sh:or ( [ sh:property [ sh:path $path ; sh:minCount 1 ]$guard ] [ sh:property [ sh:path $evidence ; sh:hasValue $path ] ] )"
   }
 
   internal static Spec[] choiceOwners(Namespace ns, Spec[] candidates, Lib[] libs, Str name, Bool checksLookupRecords, Spec? explicitTargetAnchor := null)
@@ -678,12 +677,11 @@ internal class RdfQuerySparqlCompiler
           case RdfSugarValueKind.markerPresence:
             predicates.add("EXISTS { $resultVar ${terms.iri(plan.markerPredicateIri)} $property . }")
           case RdfSugarValueKind.presence:
-            empty := terms.iri(RdfExporter.rdfNamespace + "emptyMultiRef")
             owners := constraint.choiceOwnerIris
             guard := owners.isEmpty ? "" : " FILTER(!" + typeMatch(owners, resultVar) + ")"
             if (!owners.isEmpty && !constraint.storedOwnerIris.isEmpty)
               guard = " FILTER(!" + typeMatch(owners, resultVar) + " || " + typeMatch(constraint.storedOwnerIris, resultVar) + ")"
-            predicates.add("($stored$guard } || EXISTS { $resultVar (${terms.iri(plan.markerPredicateIri)}|$empty) $property . })")
+            predicates.add("($stored$guard } || EXISTS { $resultVar ${terms.iri(plan.markerPredicateIri)} $property . })")
           case RdfSugarValueKind.string: predicates.add("$stored FILTER($value = ${RdfExporter.stringLiteral(constraint.value)}) }")
           case RdfSugarValueKind.enumKey:
             key := RdfExporter.stringLiteral(constraint.value)
