@@ -80,7 +80,9 @@ Legend for BNF Grammar:
     <defcomp>      :=  "compdef [<compcell>] [<do>] "end"
     <compcell>     :=  <id> ":" <dict>
 
-    <assignExpr>   :=  <elvisExpr> ("=" <assignExpr>)
+    <assignExpr>   :=  <ternaryExpr> ("=" <assignExpr>)
+    <ternaryExpr>  :=  <elvisExpr> ["?" <ternaryArm> ":" <ternaryArm>]
+    <ternaryArm>   :=  <throw> | <ternaryExpr>
     <elvisExpr>    :=  <condOrExpr> ["?:" (<throw> | <condOrExpr>)]
     <condOrExpr>   :=  <condAndExpr> ("or" <condAndExpr>)*
     <condAndExpr>  :=  <compareExpr> ("and" <compareExpr>)*

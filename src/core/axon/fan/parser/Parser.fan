@@ -147,7 +147,6 @@ class Parser
   {
     if (cur === Token.semicolon) { consume; return }
     if (nl) return
-    if (cur === Token.question) throw ternaryErr
     throw err("Expecting newline or semicolon, not $curToStr")
   }
 
@@ -546,17 +545,35 @@ class Parser
   **
   ** Assignment expression:
   **
-  **      <assignExpr> :=  <elvisExpr> ("=" <assignExpr>)
+  **      <assignExpr> :=  <ternaryExpr> ("=" <assignExpr>)
   **
   private Expr assignExpr()
   {
     // this is tree if built to the right (others to the left)
-    expr := elvisExpr
+    expr := ternaryExpr
     if (cur !== Token.assign) return expr
     if (expr.type === ExprType.dotCall && ((DotCall)expr).nullSafe) throw err("Null-safe call is not assignable", expr.loc)
     consume
     return Assign(expr, this.expr())
   }
+
+  **
+  ** Ternary expression is right associative:
+  **
+  **     <ternaryExpr> :=  <elvisExpr> ["?" <ternaryArm> ":" <ternaryArm>]
+  **     <ternaryArm>  :=  <throw> | <ternaryExpr>
+  **
+  private Expr ternaryExpr()
+  {
+    cond := elvisExpr
+    if (cur !== Token.question) return cond
+    consume
+    trueVal := ternaryArm
+    consume(Token.colon)
+    return If(cond, trueVal, ternaryArm)
+  }
+
+  private Expr ternaryArm() { cur === Token.throwKeyword ? throwExpr : ternaryExpr }
 
   **
   ** Elvis expression:
@@ -1145,18 +1162,14 @@ class Parser
   protected Void verify(Token expected)
   {
     if (cur == expected) return
-    if (cur === Token.question) throw ternaryErr
     throw err("Expected $expected, not $curToStr")
   }
 
   private Void verifyEof()
   {
     if (cur === Token.eof) return
-    if (cur === Token.question) throw ternaryErr
     throw err("Expecting end of file, not $curToStr")
   }
-
-  private SyntaxErr ternaryErr() { err("Ternary operator 'x ? y : z' not supported (use if/else or ?:)") }
 
   private Str curToStr()
   {

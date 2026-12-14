@@ -105,6 +105,7 @@ Operators in order of precedence:
   - Conditional And: `and`
   - Conditional Or: `or`
   - Elvis: `?:`
+  - Ternary: `x ? y : z`
   - Assignment: `=`
 
 ## Math Operators
@@ -500,6 +501,13 @@ evaluates to null:
     if (5.isOdd) "odd"              >> "odd"
     if (4.isOdd) "odd"              >> null
     if (4.isOdd) "odd" else "even"  >> "even"
+
+The ternary operator `x ? y : z` is short for `if (x) y else z`.  It
+is right associative, and either arm may be a `throw` expression:
+
+    4.isOdd ? "odd" : "even"          >> "even"
+    x < 0 ? "neg" : x > 0 ? "pos" : "zero"
+    x > 0 ? x : throw "bad"
 
 You can use a [do block](#blocks) if you need to evaluate multiple
 expressions inside the if expression:

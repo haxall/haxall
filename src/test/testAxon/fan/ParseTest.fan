@@ -64,7 +64,17 @@ class ParseTest : Test
 
     verifyExprErr("a ?: b ?: c")
     verifyExprErr("a ?: return b")
-    verifyExprErr("a ? b : c")
+  }
+
+  Void testTernary()
+  {
+    verifyEq(Parser("a ? b : c".in).parse.toStr, "if (a) b else c")
+    verifyEq(Parser("a or b ? c : d".in).parse.toStr, "if (a or b) c else d")
+    verifyEq(Parser("a ?: b ? c : d".in).parse.toStr, "if (a ?: b) c else d")
+    verifyEq(Parser("a ? b : c ? d : e".in).parse.toStr, "if (a) b else if (c) d else e")
+    verifyEq(Parser("x = a ? b : c".in).parse.toStr, "x = if (a) b else c")
+    verifyExprErr("a ? b")
+    verifyExprErr("a ? b c")
   }
 
   Void testLiteralTermBase()

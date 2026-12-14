@@ -438,10 +438,28 @@ class EvalTest : AxonTest
     verifyEval("2 + (if (true) 3 else 5)", n(5))
     verifyEval("2 + (if (false) 3 else 5)", n(7))
 
-    // no ternary operator
-    verifySyntaxErr("true ? 4 : 5")
-    verifySyntaxErr("x: true ? 4 : 5")
-    verifySyntaxErr("f(true ? 4 : 5)")
+    // ternary operator
+    verifyEval("true ? 4 : 5", n(4))
+    verifyEval("false ? 4 : 5", n(5))
+    verifyEval("do x: true ? 4 : 5; x end", n(4))
+    verifyEval("do x: 0; x = false ? 4 : 5; x end", n(5))
+    verifyEval("[true ? 4 : 5, 6]", Obj?[n(4), n(6)])
+    verifyEval("{a: false ? 4 : 5}->a", n(5))
+    verifyEval("((x) => x > 2 ? \"big\" : \"small\")(3)", "big")
+    verifyEval("1 < 2 and 3 < 4 ? 4 : 5", n(4))
+    verifyEval("not true ? 4 : 5", n(5))
+    verifyEval("2 + 3 == 5 ? 4 : 5", n(4))
+    verifyEval("null ?: false ? 4 : 5", n(5))
+    verifyEval("false ? 1 : true ? 2 : 3", n(2))
+    verifyEval("true ? false ? 1 : 2 : 3", n(2))
+    verifyEval("true ? 4 : throw \"bad\"", n(4))
+    verifyEval("try (false ? 4 : throw \"bad\") catch (e) e->dis", "bad")
+    verifyEval("do a: 4; b: 5; true ? a : b end", n(4))
+    verifyEval("(true ? 4 : 5) + 1", n(5))
+    verifyEval("true ? 4 : 5 + 1", n(4))
+    verifySyntaxErr("true ? 4")
+    verifySyntaxErr("true ? 4 5")
+    verifySyntaxErr("true ? : 5")
 
     // with ends
     verifyBlock(
