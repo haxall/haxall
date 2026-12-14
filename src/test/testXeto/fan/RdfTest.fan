@@ -161,7 +161,8 @@ class RdfTest : AbstractXetoTest
     verify(link.contains("#Target>"), link)
     verify(link.contains("sh:path <http://xeto.dev/rdf#hasMarker> ; sh:hasValue <http://xeto.dev/rdf/tag#hot>"), link)
     verifyFalse(link.contains("#hasRefField>"), link)
-    verify(link.contains("sh:hasValue <http://xeto.dev/rdf/tag#values>"), link)
+    verify(link.contains("sh:path <http://xeto.dev/rdf/tag#values>"), link)
+    verifyEq(countMatches(link, "sh:minCount 1 ;"), 2, link)
     // The defaulted label is a validation requirement, not a fitting predicate.
     verifyFalse(link.contains("tag#label>"), link)
     verifyFalse(link.contains("sh:node <"), link)
