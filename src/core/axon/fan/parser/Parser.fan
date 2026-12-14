@@ -566,7 +566,7 @@ class Parser
   private Expr ternaryExpr()
   {
     cond := elvisExpr
-    if (cur !== Token.question) return cond
+    if (cur !== Token.question || inAxonParam) return cond // maybe type
     consume
     trueVal := ternaryArm
     consume(Token.colon)
