@@ -135,13 +135,17 @@
   // See [hx.doc.haxall::Streams#collect].
   collect: Func { stream: Obj?, to: Func?, returns: Obj }
 
-  // Truncate stream after given limit is reached.
-  // See [hx.doc.haxall::Streams#limit].
-  limit: Func { stream: Obj?, limit: Number, returns: Obj }
+  // Truncate to the first limit items:
+  //   - list: first items as a list
+  //   - grid: first rows as a grid with the same meta and cols
+  //   - stream: see [hx.doc.haxall::Streams#limit]
+  limit: Func { val: Obj?, limit: Number, returns: Obj }
 
-  // Skip the given number of items in a stream.
-  // See [hx.doc.haxall::Streams#skip].
-  skip: Func { stream: Obj?, count: Number, returns: Obj }
+  // Skip the given number of items at the start:
+  //   - list: rest of the items as a list
+  //   - grid: rest of the rows as a grid with the same meta and cols
+  //   - stream: see [hx.doc.haxall::Streams#skip]
+  skip: Func { val: Obj?, count: Number, returns: Obj }
 
   // Sort a list or grid.
   //

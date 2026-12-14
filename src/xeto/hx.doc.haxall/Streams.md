@@ -273,6 +273,10 @@ threshold is reached:
 
     readAllStream(point).limit(5).collect
 
+It also works on a list or grid and returns the same type:
+
+    readAll(point).limit(5)
+
 ## map
 The [map()] function transforms a stream using a 1-to-1 transform
 function:
@@ -336,6 +340,10 @@ infers `collect(toGrid)`.
 The [skip()] function discards a given number of items at the start of stream:
 
     (1..10).stream.skip(3).collect
+
+It also works on a list or grid and returns the same type:
+
+    readAll(point).skip(5).limit(5)
 
 ## stream
 The [stream()] function creates a new stream from an in-memory collection:

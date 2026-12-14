@@ -285,20 +285,36 @@ const class AxonFuncs
     CollectStream(stream, to).run
   }
 
-  ** Truncate stream after given limit is reached.
-  ** See [hx.doc.haxall::Streams#limit].
-  @Api @Axon static Obj limit(Obj? stream, Number limit)
+  ** Truncate to the first limit items:
+  **   - list: first items as a list
+  **   - grid: first rows as a grid with the same meta and cols
+  **   - stream: see [hx.doc.haxall::Streams#limit]
+  @Api @Axon static Obj limit(Obj? val, Number limit)
   {
-    LimitStream(stream, limit.toInt)
+    if (val is MStream) return LimitStream(val, limit.toInt)
+    return slice("limit", val, 0, limit.toInt)
   }
 
-  ** Skip the given number of items in a stream.
-  ** See [hx.doc.haxall::Streams#skip].
-  @Api @Axon static Obj skip(Obj? stream, Number count)
+  ** Skip the given number of items at the start:
+  **   - list: rest of the items as a list
+  **   - grid: rest of the rows as a grid with the same meta and cols
+  **   - stream: see [hx.doc.haxall::Streams#skip]
+  @Api @Axon static Obj skip(Obj? val, Number count)
   {
     c := count.toInt
-    if (c <= 0) return stream
-    return SkipStream(stream, c)
+    if (c <= 0) return val
+    if (val is MStream) return SkipStream(val, c)
+    return slice("skip", val, c, Int.maxVal)
+  }
+
+  ** Slice list items or grid rows start..<end clamped to its size
+  private static Obj slice(Str func, Obj? val, Int start, Int end)
+  {
+    if (val isnot List && val isnot Grid) throw argErr(func, val)
+    size := (Int)val->size
+    if (start <= 0 && end >= size) return val
+    start = start.min(size)
+    return val->getRange(start..<end.min(size).max(start))
   }
 
   ** Sort a list or grid.

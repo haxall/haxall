@@ -120,6 +120,47 @@ class StreamTest : AxonTest
   }
 
 //////////////////////////////////////////////////////////////////////////
+// Limit/Skip on collections
+//////////////////////////////////////////////////////////////////////////
+
+  Void testLimitSkip()
+  {
+    // list
+    verifyEval("[1, 2, 3].limit(2)", Obj?[n(1), n(2)])
+    verifyEval("[1, 2, 3].limit(3)", Obj?[n(1), n(2), n(3)])
+    verifyEval("[1, 2, 3].limit(9)", Obj?[n(1), n(2), n(3)])
+    verifyEval("[1, 2, 3].limit(0)", Obj?[,])
+    verifyEval("[1, 2, 3].limit(-1)", Obj?[,])
+    verifyEval("[1, 2, 3].skip(1)", Obj?[n(2), n(3)])
+    verifyEval("[1, 2, 3].skip(0)", Obj?[n(1), n(2), n(3)])
+    verifyEval("[1, 2, 3].skip(-1)", Obj?[n(1), n(2), n(3)])
+    verifyEval("[1, 2, 3].skip(3)", Obj?[,])
+    verifyEval("[1, 2, 3].skip(9)", Obj?[,])
+    verifyEval("[1, 2, 3, 4].skip(1).limit(2)", Obj?[n(2), n(3)])
+    verifyEval("[].limit(2)", Obj?[,])
+
+    // grid keeps meta and cols
+    zinc :=
+      Str<|ver:"3.0" m1:"m-one"
+           a a1:"a-one", b
+           1, 10
+           2, 20
+           3, 30
+           |>
+    orig := ZincReader(zinc.in).readGrid
+    cx := makeContext
+    verifyGridEq(cx.evalToFunc("(g) => g.limit(2)").call(cx, [orig]), orig[0..1])
+    verifyGridEq(cx.evalToFunc("(g) => g.skip(1)").call(cx, [orig]), orig[1..2])
+    verifyGridEq(cx.evalToFunc("(g) => g.skip(5)").call(cx, [orig]), orig[0..<0])
+    verifySame(cx.evalToFunc("(g) => g.limit(3)").call(cx, [orig]), orig)
+    verifyEq(((Grid)cx.evalToFunc("(g) => g.limit(1)").call(cx, [orig])).meta["m1"], "m-one")
+
+    // other types
+    verifyErr(EvalErr#) { eval("{a}.limit(2)") }
+    verifyErr(EvalErr#) { eval("3.skip(2)") }
+  }
+
+//////////////////////////////////////////////////////////////////////////
 // Grids
 //////////////////////////////////////////////////////////////////////////
 
