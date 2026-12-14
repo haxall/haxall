@@ -235,6 +235,20 @@ class NamespaceTest : AbstractXetoTest
     verifyEq(ns.unqualifiedTypes("Equip"), Spec[ns.spec("ph::Equip")])
     verifyEq(ns.unqualifiedTypes("FooBarBazBad"), Spec[,])
 
+    // unqualifiedTypeInLib
+    temp := ns.compileTempLib("Equip: Dict")
+    verifySame(ns.unqualifiedTypeInLib(ph, "Equip"), ns.spec("ph::Equip"))
+    verifySame(ns.unqualifiedTypeInLib(ph, "Str"), ns.spec("sys::Str"))
+    verifySame(ns.unqualifiedTypeInLib(temp, "Equip"), temp.type("Equip"))
+    verifySame(ns.unqualifiedTypeInLib(temp, "Site"), ns.spec("ph::Site"))
+    verifyEq(ns.unqualifiedTypeInLib(ns.lib("sys"), "Equip", false), null)
+    verifyErr(UnknownTypeErr#) { ns.unqualifiedTypeInLib(ns.lib("sys"), "Equip") }
+
+    // unqualifiedTypesInLib
+    verifyEq(ns.unqualifiedTypesInLib(ph, "Str"), Spec[ns.spec("sys::Str")])
+    verifyEq(ns.unqualifiedTypesInLib(temp, "Equip"), Spec[temp.type("Equip")])
+    verifyEq(ns.unqualifiedTypesInLib(ns.lib("sys"), "Equip"), Spec[,])
+
     // findType by qualified or unqualified name
     verifySame(ns.findType("ph::Equip"), ns.spec("ph::Equip"))
     verifySame(ns.findType("Equip"), ns.spec("ph::Equip"))

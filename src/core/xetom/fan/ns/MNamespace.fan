@@ -391,6 +391,25 @@ const class MNamespace : Namespace, CNamespace
     return x is Spec ? Spec[x] : x
   }
 
+  override Spec? unqualifiedTypeInLib(Lib lib, Str name, Bool checked := true)
+  {
+    acc := unqualifiedTypesInLib(lib, name)
+    if (acc.size == 1) return acc.first
+    if (acc.size > 1) throw AmbiguousSpecErr("Ambiguous type for '$name' $acc")
+    if (checked) throw UnknownTypeErr(name)
+    return null
+  }
+
+  override Spec[] unqualifiedTypesInLib(Lib lib, Str name)
+  {
+    // the lib itself may not be in this namespace: under compile or temp
+    own := lib.type(name, false)
+    if (own != null) return Spec[own]
+    acc := Spec[,]
+    lib.depends.each |d| { acc.addNotNull(this.lib(d.name, false)?.type(name, false)) }
+    return acc
+  }
+
   override Spec? findType(Str name, Bool checked := true)
   {
     colon := name.index("::")

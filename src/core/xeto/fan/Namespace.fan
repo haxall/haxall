@@ -137,6 +137,16 @@ const mixin Namespace
   ** List all unqualified types against loaded libs.
   @NoDoc abstract Spec[] unqualifiedTypes(Str name)
 
+  ** Resolve unqualified type name as the source of the given lib does:
+  **   - type in the lib itself return it
+  **   - one match in the lib's depends return it
+  **   - zero return null or raise exception based on checked flag
+  **   - two or more raise exception regardless of checked flag
+  @NoDoc abstract Spec? unqualifiedTypeInLib(Lib lib, Str name, Bool checked := true)
+
+  ** List unqualified types in the given lib, else in its depends.
+  @NoDoc abstract Spec[] unqualifiedTypesInLib(Lib lib, Str name)
+
   ** Resolve a type by its qualified name such as "ph::Meter" or its
   ** unqualified name such as "Meter" using [unqualifiedType] rules:
   **   - one match return it
