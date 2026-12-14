@@ -43,7 +43,7 @@ class Build : BuildPod
         "rootMeanSquareErr",
         "meanBiasErr",
         "standardDeviation",
-        "mode",
+        "mostFrequent",
         "quantile",
       ]
     ]

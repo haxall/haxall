@@ -233,10 +233,10 @@ const class MathFuncs
     return fold
   }
 
-  ** Fold a sample of numbers into their mode which is the value
-  ** that occurs most often.  If more than one value occurs most often,
-  ** then the smallest of them is returned.  Null values are ignored.
-  ** Return null if no values.
+  ** Fold a sample of numbers into their mode, which is the value that
+  ** occurs most frequently.  If more than one value occurs most
+  ** frequently, then the smallest of them is returned.  Null values are
+  ** ignored.  Return null if no values.
   **
   ** Values are matched exactly, so this fold is best suited to discrete
   ** data such as setpoints or stages.  To find the most common range
@@ -244,11 +244,11 @@ const class MathFuncs
   **
   ** Example:
   **
-  **     [2, 4, 4, 3, 2, 4].fold(mode)  >>  4
+  **     [2, 4, 4, 3, 2, 4].fold(mostFrequent)  >>  4
   @Api @Axon { meta = ["foldOn":"Number", "disKey":"ui::mode"] }
-  static Obj? mode(Obj? val, Obj? acc)
+  static Obj? mostFrequent(Obj? val, Obj? acc)
   {
-    if (val === AxonFuncs.foldStart) return Fold.createAxon("mode")
+    if (val === AxonFuncs.foldStart) return Fold.createAxon("mostFrequent")
     fold := (Fold)acc
     if (val === AxonFuncs.foldEnd) return fold.finish
     if (val != null) fold.add(val)

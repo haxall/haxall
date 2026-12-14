@@ -158,10 +158,10 @@
   //     [4, 2, 5, 8, 6].fold(standardDeviation)
   standardDeviation: Func <foldOn:"Number"> { val: Obj?, acc: Obj?, returns: Obj? }
 
-  // Fold a sample of numbers into their mode which is the value
-  // that occurs most often.  If more than one value occurs most often,
-  // then the smallest of them is returned.  Null values are ignored.
-  // Return null if no values.
+  // Fold a sample of numbers into their mode, which is the value that
+  // occurs most frequently.  If more than one value occurs most
+  // frequently, then the smallest of them is returned.  Null values are
+  // ignored.  Return null if no values.
   //
   // Values are matched exactly, so this fold is best suited to discrete
   // data such as setpoints or stages.  To find the most common range
@@ -169,8 +169,8 @@
   //
   // Example:
   //
-  //     [2, 4, 4, 3, 2, 4].fold(mode)  >>  4
-  mode: Func <foldOn:"Number"> { val: Obj?, acc: Obj?, returns: Obj? }
+  //     [2, 4, 4, 3, 2, 4].fold(mostFrequent)  >>  4
+  mostFrequent: Func <foldOn:"Number"> { val: Obj?, acc: Obj?, returns: Obj? }
 
   // Computes the p*th* quantile of a list of numbers, according to the specified interpolation method.
   // The value p must be a number between 0.0 to 1.0.

@@ -75,5 +75,6 @@ the rows of the result are buckets, not samples.
   (see `hisDurProfile` and `hisFindPeriods`) and would require a
   dependency on the his extension.
 
-The `mode` fold matches exact values. A bucketed mode is the row of a
-histogram with the largest count, so there is no separate function.
+The `mostFrequent` fold computes the mode and matches exact values. A
+bucketed mode is the row of a histogram with the largest count, so
+there is no separate function.

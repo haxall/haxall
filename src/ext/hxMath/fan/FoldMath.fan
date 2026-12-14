@@ -205,10 +205,10 @@ internal class FoldStandardDeviation : FoldMath
 }
 
 **************************************************************************
-** FoldMode
+** FoldMostFrequent
 **************************************************************************
 
-internal class FoldMode : FoldMath
+internal class FoldMostFrequent : FoldMath
 {
   new make(Bool axon, Dict meta) : super(axon, meta) { }
   protected override Float? onFinish()

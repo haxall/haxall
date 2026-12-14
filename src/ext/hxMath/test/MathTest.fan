@@ -108,21 +108,21 @@ class MathTest : HxTest
   }
 
   @HxTestProj
-  Void testModeFold()
+  Void testMostFrequentFold()
   {
     addLib("hx.math")
 
-    verifyFoldEq("[].fold(mode)", null)
-    verifyFoldEq("[null].fold(mode)", null)
-    verifyFoldEq("[na()].fold(mode)", NA.val)
-    verifyFoldEq("[4, na(), 4].fold(mode)", NA.val)
-    verifyFoldEq("[2].fold(mode)", 2f)
-    verifyFoldEq("[2, 4, 4, 3, 2, 4].fold(mode)", 4f)
-    verifyFoldEq("[2, null, 3, 3, null].fold(mode)", 3f)
-    verifyFoldEq("[3, 1, 2].fold(mode)", 1f)        // tie is smallest
-    verifyFoldEq("[5, 2, 5, -1, 2].fold(mode)", 2f) // tie is smallest
-    verifyEq(eval("[5kW, 2kW, 5kW].fold(mode)"), Number(5f, Number.loadUnit("kW")))
-    verifyEq(eval("[{v0:1}, {v0:7}, {v0:7}].toGrid.foldCol(\"v0\", mode)"), Number(7f))
+    verifyFoldEq("[].fold(mostFrequent)", null)
+    verifyFoldEq("[null].fold(mostFrequent)", null)
+    verifyFoldEq("[na()].fold(mostFrequent)", NA.val)
+    verifyFoldEq("[4, na(), 4].fold(mostFrequent)", NA.val)
+    verifyFoldEq("[2].fold(mostFrequent)", 2f)
+    verifyFoldEq("[2, 4, 4, 3, 2, 4].fold(mostFrequent)", 4f)
+    verifyFoldEq("[2, null, 3, 3, null].fold(mostFrequent)", 3f)
+    verifyFoldEq("[3, 1, 2].fold(mostFrequent)", 1f)        // tie is smallest
+    verifyFoldEq("[5, 2, 5, -1, 2].fold(mostFrequent)", 2f) // tie is smallest
+    verifyEq(eval("[5kW, 2kW, 5kW].fold(mostFrequent)"), Number(5f, Number.loadUnit("kW")))
+    verifyEq(eval("[{v0:1}, {v0:7}, {v0:7}].toGrid.foldCol(\"v0\", mostFrequent)"), Number(7f))
   }
 
   @HxTestProj
