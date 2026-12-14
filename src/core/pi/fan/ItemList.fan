@@ -30,6 +30,9 @@ const mixin ItemList : ItemCollection
 
   ** Return if this list contains the given item by reference equality
   abstract Bool contains(Item item)
+
+  ** Nav children face is this list
+  @NoDoc override ItemList? nav() { this }
 }
 
 **************************************************************************
