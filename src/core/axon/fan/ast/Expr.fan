@@ -109,8 +109,9 @@ const abstract class Expr
       var := this as Var
       if (var != null)
       {
-        if (cx.resolveTopFn(var.name, false) != null) throw err("Local variable $var.name.toCode is hiding function", cx)
-        else throw err("Local variable $var.name.toCode is not assigned to a function: " + summary(t), cx)
+        top := cx.resolveTopFn(var.name, false)
+        if (top != null) throw err("Local variable $var.name.toCode is hiding top-level function" + (top.qname == null ? "" : "; rename the var or call ${top.qname}(x)"), cx)
+        throw err("Local variable $var.name.toCode is not assigned to a function: " + summary(t), cx)
       }
       throw err("Target does not eval to func: " + summary(t), cx)
     }

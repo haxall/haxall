@@ -537,6 +537,13 @@ class EvalTest : AxonTest
   }
 
 
+  Void testHidingFunc()
+  {
+    // no qname without namespace so no hint; hint tested in testXeto::AxonTest
+    verifyErrMsg(EvalErr#, "Local variable \"names\" is hiding top-level function") { makeContext.eval("do names: 3; {a}.names() end") }
+    verifyErr(EvalErr#) { makeContext.eval("do foo: 3; foo() end") }
+  }
+
   Void testRanges()
   {
     verifyEval("(2..3).start", n(2))

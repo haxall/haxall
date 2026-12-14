@@ -137,11 +137,16 @@ class AxonTest : AbstractAxonTest
     verifySpecRef(Str<|hx.test.xeto.deep::Beta|>, "hx.test.xeto.deep::Beta")
 
     // calling a type is an error with conversion hint if to func exists
-    verifyTypeCallErr(Str<|Str(123)|>, "Type Str is not a callable func; use toStr() to convert")
-    verifyTypeCallErr(Str<|Point(123)|>, "Type Point is not a callable func")
+    verifyEvalErrMsg(Str<|Str(123)|>, "Type Str is not a callable func; use toStr() to convert")
+    verifyEvalErrMsg(Str<|Point(123)|>, "Type Point is not a callable func")
+
+    // var hiding a func gives its qname
+    verifyEvalErrMsg(Str<|do names: 3; {a}.names() end|>, "Local variable \"names\" is hiding top-level function; rename the var or call axon::names(x)")
+    verifyEq(makeContext.eval(Str<|do names: 3; axon::names({a}) end|>), Str["a"])
+    verifyErr(SyntaxErr#) { makeContext.eval(Str<|do names: 3; {a}.axon::names() end|>) }
   }
 
-  Void verifyTypeCallErr(Str expr, Str msg)
+  Void verifyEvalErrMsg(Str expr, Str msg)
   {
     cx := makeContext
     try { cx.eval(expr); fail(expr) }
