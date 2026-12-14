@@ -55,9 +55,6 @@ const mixin ItemCollection : Item
   ** Spec is always [sys::Collection]
   override final Spec spec() {PiEnv.cur.ns.spec("sys::Collection") }
 
-  ** Nav children face as ItemList of this collection
-  @NoDoc override ItemList? nav() { ItemList(list, self) }
-
   ** Spec type for items within this collection
   virtual Spec? of(Bool checked := true)
   {
