@@ -69,9 +69,6 @@ const mixin Item
   ** Return if this item an subtype of ItemCollection
   virtual Bool isCollection() { false }
 
-  ** Navigation children face if this item exposes one
-  @NoDoc virtual ItemList? nav() { null }
-
   ** Metadata
   abstract Dict meta()
 
@@ -89,8 +86,17 @@ const mixin Item
     return ns.specOf(data, false) ?: PiEnv.cur.ns.spec("sys::Obj")
   }
 
+  ** Navigation children face if this item exposes one
+  @NoDoc virtual ItemList? nav() { null }
+
   ** Presentation color if available
   @NoDoc virtual ColorName? color() { PiCoerce.colorName(meta["color"]) }
+
+  ** Secondary text after the text or null
+  @NoDoc virtual Str? aux() { meta["aux"]?.toStr }
+
+  ** Secondary text at the right of the row or null, such as a count
+  @NoDoc virtual Str? auxRight() { meta["auxRight"]?.toStr }
 
 //////////////////////////////////////////////////////////////////////////
 // Dict
