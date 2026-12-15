@@ -1827,18 +1827,55 @@ class CoreLibTest : HaystackTest
 
   Void testArgErrs()
   {
-    // null args
-    verifyArgErr("date(null)",      "Invalid arg 'null' to 'core::date'")
+    // FantomFn args checked on failure
+    verifyArgErr("trim(null)",        "trim arg 'val' must be Str, not null")
+    verifyArgErr("trim(3)",           "trim arg 'val' must be Str, not Number")
+    verifyArgErr("trim()",            "trim missing arg 'val'")
+    verifyArgErr("[1, 2].map(trim)",  "trim arg 'val' must be Str, not Number")
+    verifyArgErr("refDis(\"x\")",     "refDis arg 'ref' must be Ref, not Str")
+    verifyArgErr("names({a}.toGrid)", "names arg 'dict' must be Dict, not Grid")
+    verifyArgErr("date(null)",        "date arg 'val' must be Obj, not null")
 
     verifyArgErr("\"abc\"[null..1]", "Cannot convert to int range: null..1", CastErr#)
 
     // to/as unit
-    verifyArgErr("75.as(true)", "as unit must be Str or Number, not sys::Bool")
-    verifyArgErr("75.to(true)", "to unit must be Str or Number, not sys::Bool")
+    verifyArgErr("75.as(true)", "as arg 'unit' must be Str or Number, not Bool")
+    verifyArgErr("75.to(true)", "to arg 'unit' must be Str or Number, not Bool")
+
+    // Obj params dispatched by type
+    verifyArgErr("size(3)",              "Invalid arg 'haystack::Number' to 'core::size'")
+    verifyArgErr("isEmpty(null)",        "Invalid arg 'null' to 'core::isEmpty'")
+    verifyArgErr("first(\"abc\")",       "Invalid arg 'sys::Str' to 'core::first'")
+    verifyArgErr("\"abc\"[\"x\"]",       "get arg 'key' must be Number or Range, not Str")
+    verifyArgErr("3[0]",                 "Invalid arg 'haystack::Number' to 'core::get'")
+    verifyArgErr("\"abc\".getSafe(\"x\")", "getSafe arg 'key' must be Number or Range, not Str")
+    verifyArgErr("\"abc\".index(3)",     "index arg 'x' must be Str, not Number")
+    verifyArgErr("\"abc\".contains(null)", "contains arg 'x' must be Str, not null")
+    verifyArgErr("[1].addAll(2)",        "addAll arg 'items' must be List, not Number")
+    verifyArgErr("[1].set(\"x\", 2)",    "set arg 'key' must be Number, not Str")
+    verifyArgErr("{a:1}.merge(\"x\")",   "merge arg 'b' must be Dict, not Str")
+    verifyArgErr("null.merge({})",       "merge arg 'a' must be Dict, not null")
+    verifyArgErr("year(\"x\")",          "year arg 'val' must be Date or DateTime, not Str")
+    verifyArgErr("hour(today())",        "hour arg 'val' must be Time or DateTime, not Date")
+    verifyArgErr("upper(true)",          "upper arg 'val' must be Str or Number, not Bool")
+    verifyArgErr("relDis(3, \"x\")",     "relDis arg 'parent' must be Str or Dict, not Number")
+    verifyArgErr("call(3)",              "call arg 'func' must be Str or Func, not Number")
+    verifyArgErr("[{a:1}].toGrid.addCol(null, r=>1)", "addCol arg 'col' must be Str or Dict, not null")
+    verifyArgErr("[{a:1}].toGrid.addRows([1])", "addRows arg 'newRows' must be List of Dict, not Number")
+
+    // fold funcs called directly
+    verifyArgErr("avg([1, 2], 3)", "avg is a fold func; use list.fold(avg)")
+    verifyArgErr("min(\"a\", 3)", "min arg 'val' must be Number, not Str")
 
     // callback returns
-    verifyArgErr("[1, 2].flatMap(x => {a:x})",   "flatMap fn must return List, not haystack::Dict1")
-    verifyArgErr("[1, 2].sort((a, b) => \"x\")", "sort fn must return Number, not sys::Str")
+    verifyArgErr("[1, 2].flatMap(x => {a:x})",   "flatMap fn must return List, not Dict")
+    verifyArgErr("[1, 2].sort((a, b) => \"x\")", "sort fn must return Number, not Str")
+    verifyArgErr("[1, 2].find(x => x)",           "find fn must return Bool, not Number")
+    verifyArgErr("{a:1}.findAll(x => x)",         "findAll fn must return Bool, not Number")
+    verifyArgErr("[{a:1}].toGrid.any(r => r)",    "any fn must return Bool, not Dict")
+    verifyArgErr("\"ab\".all(c => c)",            "all fn must return Bool, not Number")
+    verifyArgErr("[1, 2].stream.findAll(x => x).collect", "findAll fn must return Bool, not Number")
+    verifyArgErr("[{a:1}].toGrid.gridRowsToDict(r => 3, r => r)", "gridRowsToDict fn must return Str, not Number")
 
     // grid unique
     verifyArgErr("[{a:1}].toGrid.unique", "unique key required for grid")

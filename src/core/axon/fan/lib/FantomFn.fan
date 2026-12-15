@@ -137,7 +137,53 @@ const class FantomFn : TopFn
     catch (EvalErr e)
       throw e
     catch (Err e)
-      throw EvalErr("Func failed: $sig; args: ${argsToStr(args)}\n  $e", cx, callLoc, e)
+      throw argErr(cx, args, callLoc) ?: EvalErr("Func failed: $sig; args: ${argsToStr(args)}\n  $e", cx, callLoc, e)
+  }
+
+  ** On failure only: err for first arg that does not fit its param or null
+  private EvalErr? argErr(AxonContext cx, Obj?[] args, FileLoc callLoc)
+  {
+    if (!method.isStatic) return null
+    ps := method.params
+    for (i := 0; i<ps.size; ++i)
+    {
+      p := ps[i]
+      if (i >= args.size)
+      {
+        if (p.hasDefault) break
+        if (meta.has("foldOn")) return argErrMake(cx, callLoc, "$name is a fold func; use list.fold($name)")
+        return argErrMake(cx, callLoc, "$name missing arg '$p.name'")
+      }
+      arg := args[i]
+      if (arg == null ? p.type.isNullable : arg.typeof.fits(p.type)) continue
+      return argErrMake(cx, callLoc, argMsg(name, p.name, p.type.toNonNullable.name, arg))
+    }
+    return null
+  }
+
+  private static EvalErr argErrMake(AxonContext cx, FileLoc callLoc, Str msg)
+  {
+    EvalErr(msg, cx, callLoc, ArgErr(msg))
+  }
+
+  ** Standard message for an arg that does not fit what a func expects
+  @NoDoc static Str argMsg(Str func, Str param, Str expect, Obj? arg)
+  {
+    "$func arg '$param' must be $expect, not " + argTypeName(arg)
+  }
+
+  ** Standard message for a callback that returns the wrong type
+  @NoDoc static Str fnReturnMsg(Str func, Str expect, Obj? val)
+  {
+    "$func fn must return $expect, not " + argTypeName(val)
+  }
+
+  ** Axon kind name of an arg for errors
+  @NoDoc static Str argTypeName(Obj? arg)
+  {
+    if (arg == null) return "null"
+    if (arg is Spec) return "Spec"
+    return Kind.fromVal(arg, false)?.name ?: arg.typeof.name
   }
 
   override Obj? doCall(AxonContext cx, Obj?[] args)

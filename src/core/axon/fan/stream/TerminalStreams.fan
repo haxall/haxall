@@ -144,7 +144,7 @@ internal class FindStream : TerminalStream
 
   override Void onData(Obj? data)
   {
-    if (func.call(cx, [data]))
+    if (AxonFuncs.toBool("find", func.call(cx, [data])))
     {
       result = data
       signalComplete
@@ -270,7 +270,7 @@ internal class AnyStream : TerminalStream
 
   override Void onData(Obj? data)
   {
-    if (func.call(cx, [data]))
+    if (AxonFuncs.toBool("any", func.call(cx, [data])))
     {
       result = true
       signalComplete
@@ -298,7 +298,7 @@ internal class AllStream : TerminalStream
 
   override Void onData(Obj? data)
   {
-    if (!func.call(cx, [data]))
+    if (!AxonFuncs.toBool("all", func.call(cx, [data])))
     {
       result = false
       signalComplete

@@ -420,6 +420,14 @@ const class HxFuncs
     curContext.rt.libs.status(opts)
   }
 
+  ** Lib names arg as Str or Str[]
+  private static Str[] toLibNames(Str func, Obj names)
+  {
+    list := names as Obj?[] ?: throw ArgErr(FantomFn.argMsg(func, "names", "Str or Str[]", names))
+    list.each |n| { if (n isnot Str) throw ArgErr(FantomFn.argMsg(func, "names", "Str or Str[]", n)) }
+    return list
+  }
+
   ** Enable one or more Xeto libs by name:
   **
   **     libAdd("ph.points")
@@ -430,7 +438,7 @@ const class HxFuncs
     cx := curContext
     if (names is Str) names = Str[names]
     if (opts == null) opts = Etc.dict0
-    list := names as Str[] ?: throw ArgErr("Expecting names to be Str or Str[]")
+    list := toLibNames("libAdd", names)
 
     rt := cx.rt
     if (opts.has("sys")) rt = cx.sys
@@ -452,7 +460,7 @@ const class HxFuncs
     cx := curContext
     if (names is Str) names = Str[names]
     if (opts == null) opts = Etc.dict0
-    list := names as Str[] ?: throw ArgErr("Expecting names to be Str or Str[]")
+    list := toLibNames("libRemove", names)
 
     rt := cx.rt
     if (opts.has("sys")) rt = cx.sys
@@ -715,7 +723,7 @@ const class HxFuncs
     }
 
     // poll refresh or cov
-    watch := cx.rt.watch.get(watchId)
+    watch := cx.rt.watch.get(watchId as Str ?: throw ArgErr(FantomFn.argMsg("watchPoll", "watchId", "Str or Grid", watchId)))
     recs := refresh ? watch.poll(Duration.defVal) : watch.poll
     return Etc.makeDictsGrid(["watchId":watchId], recs)
   }

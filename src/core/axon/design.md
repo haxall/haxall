@@ -240,3 +240,16 @@ that come from other languages, such as `typeof` or `keys`.  It is a
 curated table rather than near names by edit distance, which were
 wrong far more often than right.  `testXeto::AxonTest` checks each
 func a hint names still resolves.
+
+Bad args to a native func are diagnosed only after the call fails, so
+a call that succeeds costs nothing.  `FantomFn.call` checks the args
+against the Fantom method params: a missing required arg, a null for a
+non-null param, or a value that does not fit the param type becomes
+`"trim arg 'val' must be Str, not null"`.  A fold func called without
+an acc says to use `fold`.  The Fantom signature is the contract, so
+never make a param nullable just to throw a nicer error.
+
+What the params cannot say is checked in the func: an `Obj` param
+dispatched by type ends in `argErr`, and a callback result is checked
+with `as` (`toBool`, `toFold`) instead of a cast.  These use the same
+wording from `FantomFn.argMsg` and `FantomFn.fnReturnMsg`.

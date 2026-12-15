@@ -55,7 +55,7 @@ const class AxonFuncsUtil
       func = |Obj? a,Obj? b->Int|
       {
         r := fn.call(cx, args.set(0, a).set(1, b))
-        return (r as Number ?: throw ArgErr("sort fn must return Number, not ${r?.typeof}")).toInt
+        return (r as Number ?: throw AxonFuncs.fnReturnErr("sort", "Number", r)).toInt
       }
     }
 

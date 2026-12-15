@@ -33,7 +33,10 @@ const class AxonFuncs
   @Api @Axon static Obj? isEmpty(Obj? val)
   {
     if (val is Dict) return ((Dict)val).isEmpty
-    return val->isEmpty
+    if (val is Str)  return ((Str)val).isEmpty
+    if (val is List) return ((List)val).isEmpty
+    if (val is Grid) return ((Grid)val).isEmpty
+    throw argErr("isEmpty", val)
   }
 
   ** Return number of items in str, list, or grid
@@ -41,9 +44,8 @@ const class AxonFuncs
   {
     if (val is List) return Number(((List)val).size)
     if (val is Grid) return Number(((Grid)val).size)
-    if (val is Dict) throw argErr("size", val)
-    size := (Int)val->size
-    return Number(size.toFloat)
+    if (val is Str)  return Number(((Str)val).size)
+    throw argErr("size", val)
   }
 
   ** Get an item from a collection:
@@ -64,11 +66,23 @@ const class AxonFuncs
   @Api @Axon static Obj? get(Obj val, Obj key)
   {
     if (val is Dict) return ((Dict)val).get(key)
+    if (val is List)
+    {
+      if (key is ObjRange) return ((List)val).getRange(((ObjRange)key).toIntRange)
+      return ((List)val).get(toIndex("get", key, "Number or Range"))
+    }
+    if (val is Grid)
+    {
+      if (key is ObjRange) return ((Grid)val).getRange(((ObjRange)key).toIntRange)
+      return ((Grid)val).get(toIndex("get", key, "Number or Range"))
+    }
+    if (val is Str)
+    {
+      if (key is ObjRange) return ((Str)val).getRange(((ObjRange)key).toIntRange)
+      return Number.makeInt(((Str)val).get(toIndex("get", key, "Number or Range")))
+    }
     if (val is Comp) return ((Comp)val).get(key)
-    if (key is ObjRange) return val->getRange(((ObjRange)key).toIntRange)
-    if (val is Str) return Number.makeInt(((Str)val).get(((Number)key).toInt))
-    if (key is Number) key = ((Number)key).toInt
-    return val->get(key)
+    throw argErr("get", val)
   }
 
   ** Get an item from a str, list, or grid safely when an index is out of bounds:
@@ -86,7 +100,7 @@ const class AxonFuncs
     if (key is Number)
       index = ((Number)key).toInt
     else
-      range = ((ObjRange)key).toIntRange
+      range = (key as ObjRange ?: throw argTypeErr("getSafe", "key", "Number or Range", key)).toIntRange
 
     // process based on list, grid, or str
     if (val is List)
@@ -106,7 +120,7 @@ const class AxonFuncs
       char := x.getSafe(index)
       return char <= 0 ? null : Number.makeInt(char)
     }
-    else throw Err("Invalid val type: ${val?.typeof}")
+    else throw argErr("getSafe", val)
   }
 
   private static Range toSafeRange(Int size, Range r)
@@ -127,7 +141,9 @@ const class AxonFuncs
   @Api @Axon static Obj? first(Obj? val)
   {
     if (val is MStream) return FirstStream(val).run
-    return val->first
+    if (val is List) return ((List)val).first
+    if (val is Grid) return ((Grid)val).first
+    throw argErr("first", val)
   }
 
   ** Get the last item from an ordered collection or return null
@@ -138,7 +154,9 @@ const class AxonFuncs
   @Api @Axon static Obj? last(Obj? val)
   {
     if (val is MStream) return LastStream(val).run
-    return val->last
+    if (val is List) return ((List)val).last
+    if (val is Grid) return ((Grid)val).last
+    throw argErr("last", val)
   }
 
   ** If val is a Grid return if it has the given column name.
@@ -168,7 +186,7 @@ const class AxonFuncs
   **  - if `val` is List, then `x` is item to search.
   @Api @Axon static Obj? index(Obj val, Obj x, Number offset := Number.zero)
   {
-    if (val is Str)  { r := ((Str)val).index(x, offset.toInt);  return r == null ? null : Number.makeInt(r) }
+    if (val is Str)  { r := ((Str)val).index(toSubStr("index", x), offset.toInt);  return r == null ? null : Number.makeInt(r) }
     if (val is List) { r := ((List)val).index(x, offset.toInt); return r == null ? null : Number.makeInt(r) }
     throw argErr("index", val)
   }
@@ -180,7 +198,7 @@ const class AxonFuncs
   **  - if `val` is List, then `x` is item to search.
   @Api @Axon static Obj? indexr(Obj val, Obj x, Number offset := Number.negOne)
   {
-    if (val is Str)  { r := ((Str)val).indexr(x, offset.toInt);  return r == null ? null : Number.makeInt(r) }
+    if (val is Str)  { r := ((Str)val).indexr(toSubStr("indexr", x), offset.toInt);  return r == null ? null : Number.makeInt(r) }
     if (val is List) { r := ((List)val).indexr(x, offset.toInt); return r == null ? null : Number.makeInt(r) }
     throw argErr("indexr", val)
   }
@@ -192,12 +210,15 @@ const class AxonFuncs
   **  - if `val` is DateSpan, then is `x` a date in the span
   @Api @Axon static Bool contains(Obj val, Obj? x)
   {
-    if (val is Str)  return ((Str)val).contains(x)
+    if (val is Str)  return ((Str)val).contains(toSubStr("contains", x))
     if (val is List) return ((Obj?[])val).contains(x)
     if (val is ObjRange) return ((ObjRange)val).contains(x)
     if (val is DateSpan) return ((DateSpan)val).contains(x)
     throw argErr("contains", val)
   }
+
+  ** Substring arg x for index, indexr, contains on a str
+  private static Str toSubStr(Str func, Obj? x) { x as Str ?: throw argTypeErr(func, "x", "Str", x) }
 
   ** Add item to the end of a list and return a new list.
   @Api @Axon static Obj? add(Obj? val, Obj? item)
@@ -209,7 +230,7 @@ const class AxonFuncs
   ** Add all the items to the end of a list and return a new list.
   @Api @Axon static Obj? addAll(Obj? val, Obj? items)
   {
-    if (val is List) return mutList(val).addAll(items)
+    if (val is List) return mutList(val).addAll(items as List ?: throw argTypeErr("addAll", "items", "List", items))
     throw argErr("addAll", val)
   }
 
@@ -219,8 +240,8 @@ const class AxonFuncs
   **  - Comp: set slot by name (if val is null, it is a remove)
   @Api @Axon static Obj? set(Obj? val, Obj? key, Obj? item)
   {
-    if (val is List) return mutList(val).set(((Number)key).toInt, item)
-    if (val is Dict) return Etc.dictSet(val, key, item)
+    if (val is List) return mutList(val).set(toIndex("set", key), item)
+    if (val is Dict) return Etc.dictSet(val, key as Str ?: throw argTypeErr("set", "key", "Str", key), item)
     if (val is Comp) return ((Comp)val).set(key, item)
     throw argErr("set", val)
   }
@@ -230,7 +251,11 @@ const class AxonFuncs
   ** in `a`, then it is overwritten by `b`.  If a tag in `b` is
   ** mapped to `None.val`, then that tag is removed from the
   ** result.
-  @Api @Axon static Obj? merge(Obj? a, Obj? b) { Etc.dictMerge(a, b) }
+  @Api @Axon static Obj? merge(Obj? a, Obj? b)
+  {
+    if (b != null && b isnot Dict) throw argTypeErr("merge", "b", "Dict", b)
+    return Etc.dictMerge(a as Dict ?: throw argTypeErr("merge", "a", "Dict", a), b)
+  }
 
   ** Insert an item into a list at the given index and return a new list.
   @Api @Axon static Obj? insert(Obj? val, Number index, Obj? item)
@@ -242,7 +267,7 @@ const class AxonFuncs
   ** Insert a list of items at the given index and return a new list.
   @Api @Axon static Obj? insertAll(Obj? val, Number index, Obj? items)
   {
-    if (val is List) return mutList(val).insertAll(index.toInt, (List)items)
+    if (val is List) return mutList(val).insertAll(index.toInt, items as List ?: throw argTypeErr("insertAll", "items", "List", items))
     throw argErr("insertAll", val)
   }
 
@@ -251,12 +276,15 @@ const class AxonFuncs
   **  - Dict: key is tag name
   @Api @Axon static Obj? remove(Obj? val, Obj? key)
   {
-    if (val is List) { list := ((List)val).dup; list.removeAt(((Number)key).toInt); return list }
-    if (val is Dict) return Etc.dictRemove(val, key)
+    if (val is List) { list := ((List)val).dup; list.removeAt(toIndex("remove", key)); return list }
+    if (val is Dict) return Etc.dictRemove(val, key as Str ?: throw argTypeErr("remove", "key", "Str", key))
     throw argErr("remove", val)
   }
 
   private static Obj?[] mutList(Obj?[] list) { Obj?[,].addAll(list) }
+
+  ** List index key arg
+  private static Int toIndex(Str func, Obj? key, Str expect := "Number") { (key as Number ?: throw argTypeErr(func, "key", expect, key)).toInt }
 
   ** Create new stream from given collection:
   **   - Grid: stream the rows
@@ -282,7 +310,7 @@ const class AxonFuncs
   ** See [hx.doc.haxall::Streams#collect].
   @Api @Axon static Obj collect(Obj? stream, Callable? to := null)
   {
-    CollectStream(stream, to).run
+    CollectStream(stream as MStream ?: throw argErr("collect", stream), to).run
   }
 
   ** Truncate to the first limit items:
@@ -472,7 +500,7 @@ const class AxonFuncs
       return ((List)val).flatMap |v, i|
       {
         Obj? r := f(v, i)
-        return r as List ?: throw ArgErr("flatMap fn must return List, not ${r?.typeof}")
+        return r as List ?: throw fnReturnErr("flatMap", "List", r)
       }
     }
     throw argErr("flatMap", val)
@@ -506,10 +534,10 @@ const class AxonFuncs
   @Api @Axon static Obj? find(Obj val, Callable fn)
   {
     if (val is MStream) return FindStream(val, fn).run
-    if (val is Grid) return ((Grid)val).find(toGridIterator(fn))
-    if (val is Dict) return Etc.dictFind(val, toDictIterator(fn))
-    if (val is List) return ((List)val).find(toListIterator(fn))
-    throw argErr("findAll", val)
+    if (val is Grid) return ((Grid)val).find(toGridPredicate("find", fn))
+    if (val is Dict) return Etc.dictFind(val, toDictPredicate("find", fn))
+    if (val is List) return ((List)val).find(toListPredicate("find", fn))
+    throw argErr("find", val)
   }
 
   ** Find the index of the first item in a list or grid that matches
@@ -523,8 +551,8 @@ const class AxonFuncs
   **     [10, 4, 3, 7].findIndex(isOdd)  >>  2
   @Api @Axon static Obj? findIndex(Obj val, Callable fn)
   {
-    if (val is Grid) { r := ((Grid)val).findIndex(toGridIterator(fn)); return r == null ? null : Number.makeInt(r) }
-    if (val is List) { r := ((List)val).findIndex(toListIterator(fn)); return r == null ? null : Number.makeInt(r) }
+    if (val is Grid) { r := ((Grid)val).findIndex(toGridPredicate("findIndex", fn)); return r == null ? null : Number.makeInt(r) }
+    if (val is List) { r := ((List)val).findIndex(toListPredicate("findIndex", fn)); return r == null ? null : Number.makeInt(r) }
     throw argErr("findIndex", val)
   }
 
@@ -559,9 +587,9 @@ const class AxonFuncs
   @Api @Axon static Obj? findAll(Obj val, Callable fn)
   {
     if (val is MStream) return FindAllStream(val, fn)
-    if (val is Grid) return ((Grid)val).findAll(toGridIterator(fn))
-    if (val is List) return ((List)val).findAll(toListIterator(fn))
-    if (val is Dict) return Etc.dictFindAll(val, toDictIterator(fn))
+    if (val is Grid) return ((Grid)val).findAll(toGridPredicate("findAll", fn))
+    if (val is List) return ((List)val).findAll(toListPredicate("findAll", fn))
+    if (val is Dict) return Etc.dictFindAll(val, toDictPredicate("findAll", fn))
     throw argErr("findAll", val)
   }
 
@@ -639,11 +667,11 @@ const class AxonFuncs
   @Api @Axon static Obj? all(Obj val, Callable fn)
   {
     if (val is MStream) return AllStream(val, fn).run
-    if (val is Grid) return ((Grid)val).all(toGridIterator(fn))
-    if (val is List) return ((List)val).all(toListIterator(fn))
-    if (val is Dict) return Etc.dictAll(val, toDictIterator(fn))
-    if (val is Str) return ((Str)val).all(toStrIterator(fn))
-    throw argErr("any", val)
+    if (val is Grid) return ((Grid)val).all(toGridPredicate("all", fn))
+    if (val is List) return ((List)val).all(toListPredicate("all", fn))
+    if (val is Dict) return Etc.dictAll(val, toDictPredicate("all", fn))
+    if (val is Str) return ((Str)val).all(toStrPredicate("all", fn))
+    throw argErr("all", val)
   }
 
   ** Return if any the items in a list, dict, or grid match the
@@ -672,10 +700,10 @@ const class AxonFuncs
   @Api @Axon static Obj? any(Obj val, Callable fn)
   {
     if (val is MStream) return AnyStream(val, fn).run
-    if (val is Grid) return ((Grid)val).any(toGridIterator(fn))
-    if (val is List) return ((List)val).any(toListIterator(fn))
-    if (val is Dict) return Etc.dictAny(val, toDictIterator(fn))
-    if (val is Str) return ((Str)val).any(toStrIterator(fn))
+    if (val is Grid) return ((Grid)val).any(toGridPredicate("any", fn))
+    if (val is List) return ((List)val).any(toListPredicate("any", fn))
+    if (val is Dict) return Etc.dictAny(val, toDictPredicate("any", fn))
+    if (val is Str) return ((Str)val).any(toStrPredicate("any", fn))
     throw argErr("any", val)
   }
 
@@ -781,7 +809,8 @@ const class AxonFuncs
     grid.each |row, i|
     {
       index := Number.makeInt(i)
-      key := rowToKey.call(cx, args.set(0, row).set(1, index))
+      k := rowToKey.call(cx, args.set(0, row).set(1, index))
+      key := k as Str ?: throw fnReturnErr("gridRowsToDict", "Str", k)
       val := rowToVal.call(cx, args.set(0, row).set(1, index))
       map[key] = val
     }
@@ -804,7 +833,8 @@ const class AxonFuncs
     grid.cols.each |col, i|
     {
       index := Number.makeInt(i)
-      key := colToKey.call(cx, args.set(0, col).set(1, index))
+      k := colToKey.call(cx, args.set(0, col).set(1, index))
+      key := k as Str ?: throw fnReturnErr("gridColsToDict", "Str", k)
       val := colToVal.call(cx, args.set(0, col).set(1, index))
       map[key] = val
     }
@@ -852,6 +882,49 @@ const class AxonFuncs
       fn.call(cx, args.set(0, v).set(1, Number.makeInt(i)))
     }
   }
+
+  private static Func toGridPredicate(Str func, Callable fn)
+  {
+    cx := AxonContext.cur
+    args := [null, null]
+    return |Obj? row, Int i->Bool|
+    {
+      toBool(func, fn.call(cx, args.set(0, row).set(1, Number.makeInt(i))))
+    }
+  }
+
+  private static Func toDictPredicate(Str func, Callable fn)
+  {
+    cx := AxonContext.cur
+    args := [null, null]
+    return |Obj? v, Obj? k->Bool|
+    {
+      toBool(func, fn.call(cx, args.set(0, v).set(1, k)))
+    }
+  }
+
+  private static Func toListPredicate(Str func, Callable fn)
+  {
+    cx := AxonContext.cur
+    args := [null, null]
+    return |Obj? v, Int i->Bool|
+    {
+      toBool(func, fn.call(cx, args.set(0, v).set(1, Number.makeInt(i))))
+    }
+  }
+
+  private static Func toStrPredicate(Str func, Callable fn)
+  {
+    cx := AxonContext.cur
+    args := [null, null]
+    return |Int ch, Int i->Bool|
+    {
+      toBool(func, fn.call(cx, args.set(0, Number.makeInt(ch)).set(1, Number.makeInt(i))))
+    }
+  }
+
+  ** Callback result that must be Bool
+  internal static Bool toBool(Str func, Obj? r) { r as Bool ?: throw fnReturnErr(func, "Bool", r) }
 
   private static Func toStrIterator(Callable fn)
   {
@@ -1003,9 +1076,9 @@ const class AxonFuncs
     }
     else
     {
-      cs := (Callable)colSelector
+      cs := colSelector as Callable ?: throw argTypeErr("foldCols", "colSelector", "List or Func", colSelector)
       csArgs := [null]
-      cols = grid.cols.findAll |c| { cs.call(cx, csArgs.set(0, c)) }
+      cols = grid.cols.findAll |c| { toBool("foldCols", cs.call(cx, csArgs.set(0, c))) }
     }
 
     // add new column
@@ -1034,13 +1107,19 @@ const class AxonFuncs
 
   ** Fold multiple values into their total count
   ** Return zero if no values.
+  ** Fold accumulator or err if a fold func is called directly
+  @NoDoc static Fold toFold(Str func, Obj? acc) { acc as Fold ?: throw ArgErr("$func is a fold func; use list.fold($func)") }
+
+  private static Number toNum(Str func, Str param, Obj? val) { val as Number ?: throw argTypeErr(func, param, "Number", val) }
+
   @Api @Axon { meta = ["foldOn":"Obj"] }
   static Obj? count(Obj val, Obj? acc)
   {
     if (val === foldStartVal) return Fold.createAxon("count")
-    if (val === foldEndVal) return acc->finish
-    ((Fold)acc).add(val)
-    return acc
+    fold := toFold("count", acc)
+    if (val === foldEndVal) return fold.finish
+    fold.add(val)
+    return fold
   }
 
   ** Fold multiple values into their numeric sum.
@@ -1049,7 +1128,7 @@ const class AxonFuncs
   static Obj? sum(Obj? val, Obj? acc)
   {
     if (val === foldStartVal) return Fold.createAxon("sum")
-    fold := (Fold)acc
+    fold := toFold("sum", acc)
     if (val === foldEndVal) return fold.finish
     if (val != null) fold.add(val)
     return fold
@@ -1068,7 +1147,7 @@ const class AxonFuncs
   static Obj? min(Obj? val, Obj? acc)
   {
     if (val === foldStartVal) return Fold.createAxon("min")
-    if (val === foldEndVal) return ((Fold)acc).finish
+    if (val === foldEndVal) return toFold("min", acc).finish
     if (acc is Fold)
     {
       // fold
@@ -1080,7 +1159,7 @@ const class AxonFuncs
       // min(val, acc)
       if (val == null) return acc
       if (acc == null) return val
-      return ((Number)val).min(acc)
+      return toNum("min", "val", val).min(toNum("min", "acc", acc))
     }
   }
 
@@ -1097,7 +1176,7 @@ const class AxonFuncs
   static Obj? max(Obj? val, Obj? acc)
   {
     if (val === foldStartVal) return Fold.createAxon("max")
-    if (val === foldEndVal) return ((Fold)acc).finish
+    if (val === foldEndVal) return toFold("max", acc).finish
     if (acc is Fold)
     {
       // fold
@@ -1109,7 +1188,7 @@ const class AxonFuncs
       // max(val, acc)
       if (val == null) return acc
       if (acc == null) return val
-      return ((Number)val).max(acc)
+      return toNum("max", "val", val).max(toNum("max", "acc", acc))
     }
   }
 
@@ -1124,7 +1203,7 @@ const class AxonFuncs
   static Obj? avg(Obj? val, Obj? acc)
   {
     if (val === foldStartVal) return Fold.createAxon("avg")
-    fold := (Fold)acc
+    fold := toFold("avg", acc)
     if (val === foldEndVal) return fold.finish
     if (val != null) fold.add(val)
     return fold
@@ -1140,7 +1219,7 @@ const class AxonFuncs
   static Obj? spread(Obj? val, Obj? acc)
   {
     if (val === foldStartVal) return Fold.createAxon("spread")
-    fold := (Fold)acc
+    fold := toFold("spread", acc)
     if (val === foldEndVal) return fold.finish
     if (val != null) fold.add(val)
     return fold
@@ -1204,7 +1283,7 @@ const class AxonFuncs
   {
     if (val is Dict)  return ((Dict)val).trap(name, null)
     if (val is Comp)  return ((Comp)val).trap(name, null)
-    if (val is Ref) return AxonContext.cur.deref(val).trap(name, null)
+    if (val is Ref) return (AxonContext.cur.deref(val) ?: throw UnknownRecErr(val.toStr)).trap(name, null)
     throw argErr("trap", val)
   }
 //////////////////////////////////////////////////////////////////////////
@@ -1329,6 +1408,7 @@ const class AxonFuncs
       meta = col
       name = meta->name
     }
+    if (name == null) throw argTypeErr("addCol", "col", "Str or Dict", col)
     return grid.addCol(name, meta, toGridIterator(fn))
   }
 
@@ -1365,7 +1445,8 @@ const class AxonFuncs
   **     readAll(site).renameCols({dis:"title", geoAddr:"subtitle"})
   @Api @Axon static Grid renameCols(Grid grid, Dict mapping)
   {
-    grid.renameCols((Str:Str)Etc.dictToMap(mapping))
+    Etc.dictEach(mapping) |v| { if (v isnot Str) throw argTypeErr("renameCols", "mapping", "Dict of Str", v) }
+    return grid.renameCols((Str:Str)Etc.dictToMap(mapping))
   }
 
   ** Return a new grid with the columns reordered.  The given list
@@ -1468,7 +1549,7 @@ const class AxonFuncs
     rows := Dict[,]
     rows.capacity = grid.size + newRowsSize
     grid.each |row| { rows.add(row) }
-    if (newRows is List) rows.addAll(newRows)
+    if (newRows is List) ((List)newRows).each |x| { rows.add(x as Dict ?: throw argTypeErr("addRows", "newRows", "List of Dict", x)) }
     else if (newRows is Grid) ((Grid)newRows).each |row| { rows.add(row) }
     else throw ArgErr("Invalid newRows type: $newRows.typeof")
 
@@ -1759,7 +1840,11 @@ const class AxonFuncs
 
   ** Use [toSpan()]
   @NoDoc @Deprecated { msg = "Use toSpan" }
-  @Api @Axon static Span toDateTimeSpan(Obj? a, Obj? b := null) { toSpan(a, b) }
+  @Api @Axon static Span toDateTimeSpan(Obj? a, Obj? b := null)
+  {
+    if (b != null && b isnot Str) throw argTypeErr("toDateTimeSpan", "b", "Str", b)
+    return toSpan(a, b)
+  }
 
 
   ** Number of whole days in a span
@@ -1810,46 +1895,60 @@ const class AxonFuncs
 //////////////////////////////////////////////////////////////////////////
 
   ** Get year as integer such as 2010 from date or datetime
+  ** Date or DateTime arg for date accessors
+  private static Obj toDate(Str func, Obj val)
+  {
+    if (val is Date || val is DateTime) return val
+    throw argTypeErr(func, "val", "Date or DateTime", val)
+  }
+
+  ** Time or DateTime arg for time accessors
+  private static Obj toTime(Str func, Obj val)
+  {
+    if (val is Time || val is DateTime) return val
+    throw argTypeErr(func, "val", "Time or DateTime", val)
+  }
+
   @Api @Axon static Obj? year(Obj d)
   {
-    Number.makeInt(d->year, unitYear)
+    Number.makeInt(toDate("year", d)->year, unitYear)
   }
 
   ** Get month as integer between 1 to 12 from date or datetime
   @Api @Axon static Obj? month(Obj d)
   {
-    Number.makeInt(((Month)d->month).ordinal + 1, unitMo)
+    Number.makeInt(((Month)toDate("month", d)->month).ordinal + 1, unitMo)
   }
 
   ** Get day of month as integer between 1 to 31 from date or datetime.
   @Api @Axon static Obj? day(Obj d)
   {
-    Number.makeInt(d->day, unitDay)
+    Number.makeInt(toDate("day", d)->day, unitDay)
   }
 
   ** Get hour of day as integer between 0 to 23 from time or datetime
   @Api @Axon static Obj? hour(Obj t)
   {
-    Number.makeInt(t->hour, unitHour)
+    Number.makeInt(toTime("hour", t)->hour, unitHour)
   }
 
   ** Get minutes of the time as integer between 0 to 59 from time or datetime
   @Api @Axon static Obj? minute(Obj t)
   {
-    Number.makeInt(t->min, unitMin)
+    Number.makeInt(toTime("minute", t)->min, unitMin)
   }
 
   ** Get seconds of the time as integer between 0 to 59 from time or datetime
   @Api @Axon static Obj? second(Obj t)
   {
-    Number.makeInt(t->sec, unitSec)
+    Number.makeInt(toTime("second", t)->sec, unitSec)
   }
 
   ** Get weekday as integer from 0 to 6 of Date or DateTime.
   ** Zero indicates Sunday and 6 indicates Saturday
   @Api @Axon static Number weekday(Obj t)
   {
-    Number.makeInt(((Weekday)t->weekday).ordinal, unitDay)
+    Number.makeInt(((Weekday)toDate("weekday", t)->weekday).ordinal, unitDay)
   }
 
   ** Does the given Date or DateTime fall on Sat or Sun
@@ -1954,7 +2053,7 @@ const class AxonFuncs
 
   ** Given a DateTime or Date, return the day of the year.  The result
   ** is a number between 1 and 365 (or 1 to 366 if a leap year).
-  @Api @Axon static Number dayOfYear(Obj val) { Number.makeInt(val->dayOfYear, unitDay) }
+  @Api @Axon static Number dayOfYear(Obj val) { Number.makeInt(toDate("dayOfYear", val)->dayOfYear, unitDay) }
 
   ** Given a DateTime or Date, return the week number of the year.  The
   ** result is a number between 1 and 53 using the given start of week weekday
@@ -1962,7 +2061,7 @@ const class AxonFuncs
   @Api @Axon static Number weekOfYear(Obj val, Number? startOfWeek := null)
   {
     sow := startOfWeek != null ? Weekday.vals[startOfWeek.toInt] : Weekday.localeStartOfWeek
-    return Number.makeInt(val->weekOfYear(sow), unitWeek)
+    return Number.makeInt(toDate("weekOfYear", val)->weekOfYear(sow), unitWeek)
   }
 
   ** Return current locale's start of weekday.  Weekday is
@@ -2100,7 +2199,7 @@ const class AxonFuncs
   {
     if (unit is Number) return ((Number)unit).unit
     if (unit is Str) return Number.loadUnit(unit)
-    throw ArgErr("$func unit must be Str or Number, not $unit.typeof")
+    throw argTypeErr(func, "unit", "Str or Number", unit)
   }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2475,9 +2574,9 @@ const class AxonFuncs
   ** common suffix.  Parent and child must be either a Dict or a Str.
   @Api @Axon static Str relDis(Obj parent, Obj child)
   {
-    if (parent is Dict) parent = ((Dict)parent).dis
-    if (child is Dict) child = ((Dict)child).dis
-    return Etc.relDis(parent, child)
+    p := parent is Dict ? ((Dict)parent).dis : (parent as Str ?: throw argTypeErr("relDis", "parent", "Str or Dict", parent))
+    c := child is Dict ? ((Dict)child).dis : (child as Str ?: throw argTypeErr("relDis", "child", "Str or Dict", child))
+    return Etc.relDis(p, c)
   }
 
   ** Format an object using the current locale and specified format
@@ -2676,6 +2775,7 @@ const class AxonFuncs
   @Api @Axon static Ref? parseRef(Str val, Obj? dis := null, Bool checked := true)
   {
     if (dis is Bool) return Ref.fromStr(val, dis) // signature for 3.0.13 and earlier
+    if (dis != null && dis isnot Str) throw argTypeErr("parseRef", "dis", "Str", dis)
     try
     {
       if (val[0] == '@') val = val[1..-1]
@@ -2800,7 +2900,12 @@ const class AxonFuncs
   **     upper("cat")      >> "CAT"
   **     upper("Cat")      >> "CAT"
   **     upper(97).toChar  >> "A"
-  @Api @Axon static Obj? upper(Obj val) { val->upper }
+  @Api @Axon static Obj? upper(Obj val)
+  {
+    if (val is Str) return ((Str)val).upper
+    if (val is Number) return val->upper
+    throw argTypeErr("upper", "val", "Str or Number", val)
+  }
 
   ** Convert a char number or str to ASCII lower case.
   ** Also see [upper()] and [decapitalize()].
@@ -2810,7 +2915,12 @@ const class AxonFuncs
   **     lower("CAT")      >>  "cat"
   **     lower("Cat")      >>  "cat"
   **     lower(65).toChar  >>  "a"
-  @Api @Axon static Obj? lower(Obj val) { val->lower }
+  @Api @Axon static Obj? lower(Obj val)
+  {
+    if (val is Str) return ((Str)val).lower
+    if (val is Number) return val->lower
+    throw argTypeErr("lower", "val", "Str or Number", val)
+  }
 
   ** Is number is whitespace char: space \t \n \r \f
   **
@@ -3269,7 +3379,7 @@ const class AxonFuncs
   static Obj? call(Obj func, Obj?[]? args := null)
   {
     cx := AxonContext.cur
-    Callable fn := func is Str ? cx.resolveTopFn(func) : func
+    fn := toCallable(cx, "call", func)
     if (args == null) args = Obj#.emptyList
     return fn.call(cx, args, FileLoc("call"))
   }
@@ -3285,11 +3395,18 @@ const class AxonFuncs
   **     callByName(parseDate, {val:"01-02-03", pattern:"DD-MM-YY"})
   **
   ** *Note that parameter names might change between releases.*
+  ** Func by name or Callable
+  private static Callable toCallable(AxonContext cx, Str name, Obj func)
+  {
+    if (func is Str) return cx.resolveTopFn(func)
+    return func as Callable ?: throw argTypeErr(name, "func", "Str or Func", func)
+  }
+
   @Api @Axon
   static Obj? callByName(Obj func, Dict args)
   {
     cx := AxonContext.cur
-    Callable fn := func is Str ? cx.resolveTopFn(func) : func
+    fn := toCallable(cx, "callByName", func)
 
     // map to args list
     params := fn.params
@@ -3377,6 +3494,12 @@ const class AxonFuncs
 //////////////////////////////////////////////////////////////////////////
 // Private
 //////////////////////////////////////////////////////////////////////////
+
+  ** ArgErr for an arg that does not fit
+  internal static ArgErr argTypeErr(Str func, Str param, Str expect, Obj? val) { ArgErr(FantomFn.argMsg(func, param, expect, val)) }
+
+  ** ArgErr for a callback result that does not fit
+  internal static ArgErr fnReturnErr(Str func, Str expect, Obj? val) { ArgErr(FantomFn.fnReturnMsg(func, expect, val)) }
 
   internal static Err argErr(Str name, Obj? val)
   {

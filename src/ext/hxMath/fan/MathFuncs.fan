@@ -75,7 +75,7 @@ const class MathFuncs
   {
     r := range == null ?
          -2251799813685248..2251799813685248 :
-         ((ObjRange)range).toIntRange
+         (range as ObjRange ?: throw ArgErr(FantomFn.argMsg("random", "range", "Range", range))).toIntRange
     return Number.makeInt(r.random)
   }
 
@@ -170,7 +170,7 @@ const class MathFuncs
   static Obj? median(Obj? val, Obj? acc)
   {
     if (val === AxonFuncs.foldStart) return Fold.createAxon("median")
-    fold := (Fold)acc
+    fold := AxonFuncs.toFold("median", acc)
     if (val === AxonFuncs.foldEnd) return fold.finish
     if (val != null) fold.add(val)
     return fold
@@ -190,7 +190,7 @@ const class MathFuncs
   static Obj? rootMeanSquareErr(Obj? val, Obj? acc, Number nDegrees := Number.zero)
   {
     if (val === AxonFuncs.foldStart) return Fold.createAxon("rootMeanSquareErr", Etc.dict1("n", nDegrees))
-    fold := (Fold)acc
+    fold := AxonFuncs.toFold("rootMeanSquareErr", acc)
     if (val === AxonFuncs.foldEnd) return fold.finish
     if (val != null) fold.add(val)
     return fold
@@ -210,7 +210,7 @@ const class MathFuncs
   static Obj? meanBiasErr(Obj? val, Obj? acc, Number nDegrees := Number.zero)
   {
     if (val === AxonFuncs.foldStart) return Fold.createAxon("meanBiasErr", Etc.dict1("n", nDegrees))
-    fold := (Fold)acc
+    fold := AxonFuncs.toFold("meanBiasErr", acc)
     if (val === AxonFuncs.foldEnd) return fold.finish
     if (val != null) fold.add(val)
     return fold
@@ -227,7 +227,7 @@ const class MathFuncs
   static Obj? standardDeviation(Obj? val, Obj? acc)
   {
     if (val === AxonFuncs.foldStart) return Fold.createAxon("standardDeviation")
-    fold := (Fold)acc
+    fold := AxonFuncs.toFold("standardDeviation", acc)
     if (val === AxonFuncs.foldEnd) return fold.finish
     if (val != null) fold.add(val)
     return fold
@@ -249,7 +249,7 @@ const class MathFuncs
   static Obj? mostFrequent(Obj? val, Obj? acc)
   {
     if (val === AxonFuncs.foldStart) return Fold.createAxon("mostFrequent")
-    fold := (Fold)acc
+    fold := AxonFuncs.toFold("mostFrequent", acc)
     if (val === AxonFuncs.foldEnd) return fold.finish
     if (val != null) fold.add(val)
     return fold
@@ -319,7 +319,7 @@ const class MathFuncs
   static Obj? quantileFold(Obj? val, Obj? acc, Number perc, Str method)
   {
     if (val === AxonFuncs.foldStart) return Fold.createAxon("quantile", Etc.dict2("percent", perc, "method", method))
-    fold := (Fold)acc
+    fold := AxonFuncs.toFold("quantileFold", acc)
     if (val === AxonFuncs.foldEnd) return fold.finish
     if (val != null) fold.add(val)
     return fold

@@ -147,6 +147,15 @@ class AxonTest : AbstractAxonTest
   }
 
   @HxTestProj
+  Void testFoldErr()
+  {
+    // fold func called without acc uses foldOn meta from its spec
+    verifyEvalErrMsg("avg([1, 2])",   "avg is a fold func; use list.fold(avg)")
+    verifyEvalErrMsg("count([1, 2])", "count is a fold func; use list.fold(count)")
+    verifyEvalErrMsg("trim()",        "trim missing arg 'val'")
+  }
+
+  @HxTestProj
   Void testUnknownHints()
   {
     initNamespace(["hx.math"])

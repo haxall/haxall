@@ -65,7 +65,7 @@ class AiWriter
     if (root !== e)
     {
       rootStr := root.toStr
-      if (!e.toStr.contains(rootStr)) w("Cause: $rootStr").nl
+      if (!e.toStr.contains(rootStr) && (root.msg.isEmpty || !e.msg.contains(root.msg))) w("Cause: $rootStr").nl
       fantomFrames(root, rootStr)
     }
     if (axonTrace != null) axonFrames(axonTrace)

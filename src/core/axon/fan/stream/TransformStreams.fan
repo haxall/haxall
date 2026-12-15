@@ -141,7 +141,7 @@ internal class FindAllStream : TransformStream
 
   override Obj?[] funcArgs() { [func] }
 
-  override Void onData(Obj? data) { if (func.call(cx, [data])) submit(data) }
+  override Void onData(Obj? data) { if (AxonFuncs.toBool("findAll", func.call(cx, [data]))) submit(data) }
 
   private Callable func
 }
