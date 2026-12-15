@@ -2441,8 +2441,9 @@ const class AxonFuncs
   @Api @Axon static Obj? localeUse(Expr locale, Expr expr)
   {
     cx := AxonContext.cur
+    loc := AxonFuncsUtil.evalArg(cx, locale, Str#, "locale arg")
     result := null
-    Locale(locale.eval(cx)).use { result = expr.eval(cx) }
+    Locale(loc).use { result = expr.eval(cx) }
     return result
   }
 

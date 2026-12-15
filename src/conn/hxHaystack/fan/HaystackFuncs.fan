@@ -91,7 +91,7 @@ const class HaystackFuncs
     cx     := curContext
     c      := conn.eval(cx)
     filter := filterExpr.evalToFilter(cx)
-    check  := checked.eval(cx)
+    check  := AxonFuncsUtil.evalArgChecked(cx, checked)
     return dispatch(cx, c, HxMsg("read", filter.toStr, check))
   }
 
@@ -158,7 +158,7 @@ const class HaystackFuncs
     // evaluate arguments options
     cx := curContext
     c := conn.eval(cx)
-    options := opts.eval(cx) as Dict ?: Etc.dict0
+    options := AxonFuncsUtil.evalArgOpts(cx, opts)
 
     // build do block with serialized vars in scope and expr itself
     exprStr := expr.toStr

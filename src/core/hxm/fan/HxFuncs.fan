@@ -110,7 +110,7 @@ const class HxFuncs
   {
     cx := curContext
     filter := filterExpr.evalToFilter(cx)
-    tag := tagName.eval(cx)
+    tag := AxonFuncsUtil.evalArg(cx, tagName, Str#, "tagName arg")
     vals := HxUtil.readAllTagVals(cx.db, filter, tag)
     return Etc.makeListGrid(null, "val", null, vals)
   }
@@ -150,7 +150,7 @@ const class HxFuncs
   {
     cx := curContext
     filter := filterExpr.isNull ? Filter.has("trash") : filterExpr.evalToFilter(cx)
-    opts := optsExpr?.eval(cx) ?: Etc.dict0
+    opts := AxonFuncsUtil.evalArgOpts(cx, optsExpr)
     return cx.db.readTrash(filter, opts)
   }
 

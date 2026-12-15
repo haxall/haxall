@@ -40,7 +40,7 @@ const class SysApiFuncs
   {
     cx := curContext
     filter := filterExpr.evalToFilter(cx)
-    check := checked.eval(cx)
+    check := AxonFuncsUtil.evalArgChecked(cx, checked)
     return cx.db.read(filter, check)
   }
 
@@ -93,7 +93,7 @@ const class SysApiFuncs
   {
     cx := curContext
     filter := filterExpr.evalToFilter(cx)
-    opts := optsExpr == null ? Etc.dict0 : (Dict?)optsExpr.eval(cx)
+    opts := AxonFuncsUtil.evalArgOpts(cx, optsExpr)
     return cx.db.readAll(filter, opts)
   }
 

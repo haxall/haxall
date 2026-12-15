@@ -79,6 +79,7 @@ class HxFuncsTest : HxTest
     verifyEval(Str<|read("return", false)|>, k)
     verifyEval(Str<|read("return" or "else")|>, k)
     verifyEval(Str<|read("return" and "else", false)|>, null)
+    verifyErrMsg(EvalErr#, "Expected Bool for checked arg: {limit:1}") { makeContext.eval("read(fooBar, {limit:1})") }
 
     // readAll
     verifyReadAll("young",     [a, b])
@@ -96,6 +97,7 @@ class HxFuncsTest : HxTest
     verifyEval(Str<|readAll("else" and "return").size|>, n(0))
     verifyEval(Str<|readAll("do" == "end")|>, toGrid([k]))
     verifyEval(Str<|readAll(("else" and "return") or "do")|>, toGrid([k]))
+    verifyErrMsg(EvalErr#, "Expected Dict for opts arg: false") { makeContext.eval("readAll(age, false)") }
 
     // get all tags/vals
     verifyGridList("readAllTagNames(age).keepCols([\"name\"])", "name", ["age", "dis", "id", "mod", "old", "smart", "young"])

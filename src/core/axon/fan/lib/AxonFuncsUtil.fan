@@ -16,6 +16,34 @@ using haystack
 @NoDoc @Js
 const class AxonFuncsUtil
 {
+  ** Eval checked arg
+  static Bool evalArgChecked(AxonContext cx, Expr x) 
+  { 
+    val := x.eval(cx)
+    return val as Bool ?: throw evalArgErr(cx, x, Bool#, "checked arg", val)
+  }
+
+  ** Eval opts arg; null expr or value is empty dict
+  static Dict evalArgOpts(AxonContext cx, Expr? x)
+  {
+    val := x?.eval(cx)
+    if (val == null) return Etc.dict0
+    return val as Dict ?: throw evalArgErr(cx, x, Dict#, "opts arg", val)
+  }
+
+  ** Eval arg and check it fits type; name is used in the error
+  static Obj? evalArg(AxonContext cx, Expr x, Type type, Str name)
+  {
+    val := x.eval(cx)
+    if (val == null ? type.isNullable : val.typeof.fits(type)) return val
+    throw evalArgErr(cx, x, type, name, val)
+  }
+  
+  private static Err evalArgErr(AxonContext cx, Expr x, Type type, Str name, Obj? val)
+  {
+    x.err("Expected $type.name for $name: " + Expr.summary(val), cx)
+  }
+
   static Obj? sort(Obj val, Obj? sorter, Bool ascending)
   {
     Func? func := null
