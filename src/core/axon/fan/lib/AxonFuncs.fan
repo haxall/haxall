@@ -338,11 +338,14 @@ const class AxonFuncs
   ** Slice list items or grid rows start..<end clamped to its size
   private static Obj slice(Str func, Obj? val, Int start, Int end)
   {
-    if (val isnot List && val isnot Grid) throw argErr(func, val)
-    size := (Int)val->size
+    list := val as List
+    grid := val as Grid
+    if (list == null && grid == null) throw argErr(func, val)
+    size := list != null ? list.size : grid.size
     if (start <= 0 && end >= size) return val
     start = start.min(size)
-    return val->getRange(start..<end.min(size).max(start))
+    range := start..<end.min(size).max(start)
+    return list != null ? list.getRange(range) : grid.getRange(range)
   }
 
   ** Sort a list or grid.
@@ -1082,7 +1085,7 @@ const class AxonFuncs
     }
 
     // add new column
-    origRows := (Row[])grid->toRows
+    origRows := grid.toRows
     removed  := grid.removeCols(cols.map |c->Str| { c.name })
     added    := removed.addCol(newColName, Etc.dict0) |ignore, i|
     {
@@ -1538,20 +1541,17 @@ const class AxonFuncs
   {
     // if no new rows return original grid
     newRowsSize := 0
-    try
-    {
-      newRowsSize = (Int)newRows->size
-      if (newRowsSize == 0) return grid
-    }
-    catch (Err e) e.trace
+    if (newRows is List) newRowsSize = ((List)newRows).size
+    else if (newRows is Grid) newRowsSize = ((Grid)newRows).size
+    else throw argTypeErr("addRows", "newRows", "List or Grid", newRows)
+    if (newRowsSize == 0) return grid
 
     // build up list of new rows
     rows := Dict[,]
     rows.capacity = grid.size + newRowsSize
     grid.each |row| { rows.add(row) }
     if (newRows is List) ((List)newRows).each |x| { rows.add(x as Dict ?: throw argTypeErr("addRows", "newRows", "List of Dict", x)) }
-    else if (newRows is Grid) ((Grid)newRows).each |row| { rows.add(row) }
-    else throw ArgErr("Invalid newRows type: $newRows.typeof")
+    else ((Grid)newRows).each |row| { rows.add(row) }
 
     // find all unique column names with existing meta
     cols := Str:Dict[:]
@@ -1895,60 +1895,66 @@ const class AxonFuncs
 //////////////////////////////////////////////////////////////////////////
 
   ** Get year as integer such as 2010 from date or datetime
-  ** Date or DateTime arg for date accessors
-  private static Obj toDate(Str func, Obj val)
-  {
-    if (val is Date || val is DateTime) return val
-    throw argTypeErr(func, "val", "Date or DateTime", val)
-  }
+  ** Err for date accessor arg
+  private static ArgErr dateErr(Str func, Obj val) { argTypeErr(func, "val", "Date or DateTime", val) }
 
-  ** Time or DateTime arg for time accessors
-  private static Obj toTime(Str func, Obj val)
-  {
-    if (val is Time || val is DateTime) return val
-    throw argTypeErr(func, "val", "Time or DateTime", val)
-  }
+  ** Err for time accessor arg
+  private static ArgErr timeErr(Str func, Obj val) { argTypeErr(func, "val", "Time or DateTime", val) }
 
   @Api @Axon static Obj? year(Obj d)
   {
-    Number.makeInt(toDate("year", d)->year, unitYear)
+    if (d is Date) return Number.makeInt(((Date)d).year, unitYear)
+    if (d is DateTime) return Number.makeInt(((DateTime)d).year, unitYear)
+    throw dateErr("year", d)
   }
 
   ** Get month as integer between 1 to 12 from date or datetime
   @Api @Axon static Obj? month(Obj d)
   {
-    Number.makeInt(((Month)toDate("month", d)->month).ordinal + 1, unitMo)
+    if (d is Date) return Number.makeInt(((Date)d).month.ordinal + 1, unitMo)
+    if (d is DateTime) return Number.makeInt(((DateTime)d).month.ordinal + 1, unitMo)
+    throw dateErr("month", d)
   }
 
   ** Get day of month as integer between 1 to 31 from date or datetime.
   @Api @Axon static Obj? day(Obj d)
   {
-    Number.makeInt(toDate("day", d)->day, unitDay)
+    if (d is Date) return Number.makeInt(((Date)d).day, unitDay)
+    if (d is DateTime) return Number.makeInt(((DateTime)d).day, unitDay)
+    throw dateErr("day", d)
   }
 
   ** Get hour of day as integer between 0 to 23 from time or datetime
   @Api @Axon static Obj? hour(Obj t)
   {
-    Number.makeInt(toTime("hour", t)->hour, unitHour)
+    if (t is Time) return Number.makeInt(((Time)t).hour, unitHour)
+    if (t is DateTime) return Number.makeInt(((DateTime)t).hour, unitHour)
+    throw timeErr("hour", t)
   }
 
   ** Get minutes of the time as integer between 0 to 59 from time or datetime
   @Api @Axon static Obj? minute(Obj t)
   {
-    Number.makeInt(toTime("minute", t)->min, unitMin)
+    if (t is Time) return Number.makeInt(((Time)t).min, unitMin)
+    if (t is DateTime) return Number.makeInt(((DateTime)t).min, unitMin)
+    throw timeErr("minute", t)
   }
 
   ** Get seconds of the time as integer between 0 to 59 from time or datetime
   @Api @Axon static Obj? second(Obj t)
   {
-    Number.makeInt(toTime("second", t)->sec, unitSec)
+    if (t is Time) return Number.makeInt(((Time)t).sec, unitSec)
+    if (t is DateTime) return Number.makeInt(((DateTime)t).sec, unitSec)
+    throw timeErr("second", t)
   }
 
   ** Get weekday as integer from 0 to 6 of Date or DateTime.
   ** Zero indicates Sunday and 6 indicates Saturday
   @Api @Axon static Number weekday(Obj t)
   {
-    Number.makeInt(((Weekday)toDate("weekday", t)->weekday).ordinal, unitDay)
+    if (t is Date) return Number.makeInt(((Date)t).weekday.ordinal, unitDay)
+    if (t is DateTime) return Number.makeInt(((DateTime)t).weekday.ordinal, unitDay)
+    throw dateErr("weekday", t)
   }
 
   ** Does the given Date or DateTime fall on Sat or Sun
@@ -2053,7 +2059,12 @@ const class AxonFuncs
 
   ** Given a DateTime or Date, return the day of the year.  The result
   ** is a number between 1 and 365 (or 1 to 366 if a leap year).
-  @Api @Axon static Number dayOfYear(Obj val) { Number.makeInt(toDate("dayOfYear", val)->dayOfYear, unitDay) }
+  @Api @Axon static Number dayOfYear(Obj val)
+  {
+    if (val is Date) return Number.makeInt(((Date)val).dayOfYear, unitDay)
+    if (val is DateTime) return Number.makeInt(((DateTime)val).dayOfYear, unitDay)
+    throw dateErr("dayOfYear", val)
+  }
 
   ** Given a DateTime or Date, return the week number of the year.  The
   ** result is a number between 1 and 53 using the given start of week weekday
@@ -2061,7 +2072,9 @@ const class AxonFuncs
   @Api @Axon static Number weekOfYear(Obj val, Number? startOfWeek := null)
   {
     sow := startOfWeek != null ? Weekday.vals[startOfWeek.toInt] : Weekday.localeStartOfWeek
-    return Number.makeInt(toDate("weekOfYear", val)->weekOfYear(sow), unitWeek)
+    if (val is Date) return Number.makeInt(((Date)val).weekOfYear(sow), unitWeek)
+    if (val is DateTime) return Number.makeInt(((DateTime)val).weekOfYear(sow), unitWeek)
+    throw dateErr("weekOfYear", val)
   }
 
   ** Return current locale's start of weekday.  Weekday is
@@ -2903,7 +2916,7 @@ const class AxonFuncs
   @Api @Axon static Obj? upper(Obj val)
   {
     if (val is Str) return ((Str)val).upper
-    if (val is Number) return val->upper
+    if (val is Number) return ((Number)val).upper
     throw argTypeErr("upper", "val", "Str or Number", val)
   }
 
@@ -2918,7 +2931,7 @@ const class AxonFuncs
   @Api @Axon static Obj? lower(Obj val)
   {
     if (val is Str) return ((Str)val).lower
-    if (val is Number) return val->lower
+    if (val is Number) return ((Number)val).lower
     throw argTypeErr("lower", "val", "Str or Number", val)
   }
 
