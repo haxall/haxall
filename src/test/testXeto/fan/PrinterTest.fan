@@ -79,6 +79,19 @@ class PrinterTest : AbstractXetoTest
            }
            |>)
 
+    // doc tag prints once as the comment; nested dict keeps its doc tag
+    out = newCase(opts)
+    out.instance(Etc.dictx("id",Ref("foo"), "doc","Foo doc", "dis","Foo", "nest",Etc.dict1("doc","nested")))
+    verifyInstance(
+      Str<|// Foo doc
+           @foo: {
+             dis: "Foo"
+             nest: {
+               doc: "nested"
+             }
+           }
+           |>)
+
     // instance with refs
     out = newCase(opts)
     out.instance(Etc.dictx("id",Ref("foo"), "a",Ref("abc"), "b",Ref("xyz-123", "Display")))

@@ -163,7 +163,8 @@ class XetoPrinter
   This instance(Dict x)
   {
     // a "doc" tag is the source comment folded into the instance
-    doc(x["doc"] as Str)
+    docStr := x["doc"] as Str
+    doc(docStr)
 
     // leading id, qualified ids print as their simple name
     id := x["id"] as Ref
@@ -173,7 +174,7 @@ class XetoPrinter
     }
 
     forceType := id == null
-    dict(x, forceType).nl
+    dict(x, forceType, docStr == null ? skipDict : skipDictDoc).nl
     return this
   }
 
@@ -420,7 +421,7 @@ class XetoPrinter
   }
 
   ** Dict value
-  This dict(Dict x, Bool forceType := false)
+  This dict(Dict x, Bool forceType := false, Str:Str skip := skipDict)
   {
     spec := specOf(x)
     if (spec != null && (spec.qname != "sys::Dict" || forceType)) type(XpTypeRef(spec)).sp
@@ -433,7 +434,7 @@ class XetoPrinter
     indent
     names.each |n|
     {
-      if (skipDict.containsKey(n)) return
+      if (skip.containsKey(n)) return
       v := x.get(n)
       num++
       nl.tab.dictPair(spec, n, v, false)
@@ -744,6 +745,9 @@ class XetoPrinter
 
   ** Standard dict skip tags
   static const Str:Str skipDict := Str:Str[:].setList(["id", "spec"])
+
+  ** Dict skip tags for an instance with its doc printed as a comment
+  static const Str:Str skipDictDoc := Str:Str[:].setList(["id", "spec", "doc"])
 
   ** Always skip these which should be encoded outside of meta
   static const Str:Str skipInst := Str:Str[:].setList(["id", "name", "spec", "rt", "mod", "doc"])
