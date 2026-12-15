@@ -1843,11 +1843,11 @@ class CoreLibTest : HaystackTest
     verifyArgErr("75.to(true)", "to arg 'unit' must be Str or Number, not Bool")
 
     // Obj params dispatched by type
-    verifyArgErr("size(3)",              "Invalid arg 'haystack::Number' to 'core::size'")
-    verifyArgErr("isEmpty(null)",        "Invalid arg 'null' to 'core::isEmpty'")
-    verifyArgErr("first(\"abc\")",       "Invalid arg 'sys::Str' to 'core::first'")
+    verifyArgErr("size(3)",              "size arg 'val' must be List, Grid, or Str, not Number")
+    verifyArgErr("isEmpty(null)",        "isEmpty arg 'val' must be Dict, Str, List, or Grid, not null")
+    verifyArgErr("first(\"abc\")",       "first arg 'val' must be Stream, List, or Grid, not Str")
     verifyArgErr("\"abc\"[\"x\"]",       "get arg 'key' must be Number or Range, not Str")
-    verifyArgErr("3[0]",                 "Invalid arg 'haystack::Number' to 'core::get'")
+    verifyArgErr("3[0]",                 "get arg 'val' must be Dict, List, Grid, Str, or Comp, not Number")
     verifyArgErr("\"abc\".getSafe(\"x\")", "getSafe arg 'key' must be Number or Range, not Str")
     verifyArgErr("\"abc\".index(3)",     "index arg 'x' must be Str, not Number")
     verifyArgErr("\"abc\".contains(null)", "contains arg 'x' must be Str, not null")

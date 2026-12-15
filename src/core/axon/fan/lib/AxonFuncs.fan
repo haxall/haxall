@@ -36,7 +36,7 @@ const class AxonFuncs
     if (val is Str)  return ((Str)val).isEmpty
     if (val is List) return ((List)val).isEmpty
     if (val is Grid) return ((Grid)val).isEmpty
-    throw argErr("isEmpty", val)
+    throw argTypeErr("isEmpty", "val", "Dict, Str, List, or Grid", val)
   }
 
   ** Return number of items in str, list, or grid
@@ -45,7 +45,7 @@ const class AxonFuncs
     if (val is List) return Number(((List)val).size)
     if (val is Grid) return Number(((Grid)val).size)
     if (val is Str)  return Number(((Str)val).size)
-    throw argErr("size", val)
+    throw argTypeErr("size", "val", "List, Grid, or Str", val)
   }
 
   ** Get an item from a collection:
@@ -82,7 +82,7 @@ const class AxonFuncs
       return Number.makeInt(((Str)val).get(toIndex("get", key, "Number or Range")))
     }
     if (val is Comp) return ((Comp)val).get(key)
-    throw argErr("get", val)
+    throw argTypeErr("get", "val", "Dict, List, Grid, Str, or Comp", val)
   }
 
   ** Get an item from a str, list, or grid safely when an index is out of bounds:
@@ -120,7 +120,7 @@ const class AxonFuncs
       char := x.getSafe(index)
       return char <= 0 ? null : Number.makeInt(char)
     }
-    else throw argErr("getSafe", val)
+    else throw argTypeErr("getSafe", "val", "List, Grid, or Str", val)
   }
 
   private static Range toSafeRange(Int size, Range r)
@@ -143,7 +143,7 @@ const class AxonFuncs
     if (val is MStream) return FirstStream(val).run
     if (val is List) return ((List)val).first
     if (val is Grid) return ((Grid)val).first
-    throw argErr("first", val)
+    throw argTypeErr("first", "val", "Stream, List, or Grid", val)
   }
 
   ** Get the last item from an ordered collection or return null
@@ -156,7 +156,7 @@ const class AxonFuncs
     if (val is MStream) return LastStream(val).run
     if (val is List) return ((List)val).last
     if (val is Grid) return ((Grid)val).last
-    throw argErr("last", val)
+    throw argTypeErr("last", "val", "Stream, List, or Grid", val)
   }
 
   ** If val is a Grid return if it has the given column name.
@@ -166,7 +166,7 @@ const class AxonFuncs
     if (val is Dict) return ((Dict)val).has(name)
     if (val is Comp) return ((Comp)val).has(name)
     if (val is Grid) return ((Grid)val).has(name)
-    throw argErr("has", val)
+    throw argTypeErr("has", "val", "Dict, Comp, or Grid", val)
   }
 
   ** If val is a Grid return if it does not have given column name.
@@ -176,7 +176,7 @@ const class AxonFuncs
     if (val is Dict) return ((Dict)val).missing(name)
     if (val is Comp) return ((Comp)val).missing(name)
     if (val is Grid) return ((Grid)val).missing(name)
-    throw argErr("missing", val)
+    throw argTypeErr("missing", "val", "Dict, Comp, or Grid", val)
   }
 
   ** Return the first match of `x` in `val` searching forward, starting
@@ -188,7 +188,7 @@ const class AxonFuncs
   {
     if (val is Str)  { r := ((Str)val).index(toSubStr("index", x), offset.toInt);  return r == null ? null : Number.makeInt(r) }
     if (val is List) { r := ((List)val).index(x, offset.toInt); return r == null ? null : Number.makeInt(r) }
-    throw argErr("index", val)
+    throw argTypeErr("index", "val", "Str or List", val)
   }
 
   ** Return the last match of `x` in `val` searching backward, starting
@@ -200,7 +200,7 @@ const class AxonFuncs
   {
     if (val is Str)  { r := ((Str)val).indexr(toSubStr("indexr", x), offset.toInt);  return r == null ? null : Number.makeInt(r) }
     if (val is List) { r := ((List)val).indexr(x, offset.toInt); return r == null ? null : Number.makeInt(r) }
-    throw argErr("indexr", val)
+    throw argTypeErr("indexr", "val", "Str or List", val)
   }
 
   ** Return if `val` contains `x`:
@@ -214,7 +214,7 @@ const class AxonFuncs
     if (val is List) return ((Obj?[])val).contains(x)
     if (val is ObjRange) return ((ObjRange)val).contains(x)
     if (val is DateSpan) return ((DateSpan)val).contains(x)
-    throw argErr("contains", val)
+    throw argTypeErr("contains", "val", "Str, List, Range, or DateSpan", val)
   }
 
   ** Substring arg x for index, indexr, contains on a str
@@ -224,14 +224,14 @@ const class AxonFuncs
   @Api @Axon static Obj? add(Obj? val, Obj? item)
   {
     if (val is List) return mutList(val).add(item)
-    throw argErr("add", val)
+    throw argTypeErr("add", "val", "List", val)
   }
 
   ** Add all the items to the end of a list and return a new list.
   @Api @Axon static Obj? addAll(Obj? val, Obj? items)
   {
     if (val is List) return mutList(val).addAll(items as List ?: throw argTypeErr("addAll", "items", "List", items))
-    throw argErr("addAll", val)
+    throw argTypeErr("addAll", "val", "List", val)
   }
 
   ** Set a collection item and return a new collection.
@@ -243,7 +243,7 @@ const class AxonFuncs
     if (val is List) return mutList(val).set(toIndex("set", key), item)
     if (val is Dict) return Etc.dictSet(val, key as Str ?: throw argTypeErr("set", "key", "Str", key), item)
     if (val is Comp) return ((Comp)val).set(key, item)
-    throw argErr("set", val)
+    throw argTypeErr("set", "val", "List, Dict, or Comp", val)
   }
 
   ** Merge two Dicts together and return a new Dict.  Any tags
@@ -261,14 +261,14 @@ const class AxonFuncs
   @Api @Axon static Obj? insert(Obj? val, Number index, Obj? item)
   {
     if (val is List) return mutList(val).insert(index.toInt, item)
-    throw argErr("insert", val)
+    throw argTypeErr("insert", "val", "List", val)
   }
 
   ** Insert a list of items at the given index and return a new list.
   @Api @Axon static Obj? insertAll(Obj? val, Number index, Obj? items)
   {
     if (val is List) return mutList(val).insertAll(index.toInt, items as List ?: throw argTypeErr("insertAll", "items", "List", items))
-    throw argErr("insertAll", val)
+    throw argTypeErr("insertAll", "val", "List", val)
   }
 
   ** Remove an item from a collection and return a new collection.
@@ -278,7 +278,7 @@ const class AxonFuncs
   {
     if (val is List) { list := ((List)val).dup; list.removeAt(toIndex("remove", key)); return list }
     if (val is Dict) return Etc.dictRemove(val, key as Str ?: throw argTypeErr("remove", "key", "Str", key))
-    throw argErr("remove", val)
+    throw argTypeErr("remove", "val", "List or Dict", val)
   }
 
   private static Obj?[] mutList(Obj?[] list) { Obj?[,].addAll(list) }
@@ -296,7 +296,7 @@ const class AxonFuncs
     if (val is Grid) return GridStream(val)
     if (val is List) return ListStream(val)
     if (val is ObjRange) return RangeStream(((ObjRange)val).toIntRange)
-    throw argErr("stream", val)
+    throw argTypeErr("stream", "val", "Grid, List, or Range", val)
   }
 
   ** Create a new stream for the cell values of the given column.
@@ -310,7 +310,7 @@ const class AxonFuncs
   ** See [hx.doc.haxall::Streams#collect].
   @Api @Axon static Obj collect(Obj? stream, Callable? to := null)
   {
-    CollectStream(stream as MStream ?: throw argErr("collect", stream), to).run
+    CollectStream(stream as MStream ?: throw argTypeErr("collect", "stream", "Stream", stream), to).run
   }
 
   ** Truncate to the first limit items:
@@ -340,7 +340,7 @@ const class AxonFuncs
   {
     list := val as List
     grid := val as Grid
-    if (list == null && grid == null) throw argErr(func, val)
+    if (list == null && grid == null) throw argTypeErr(func, "val", "List or Grid", val)
     size := list != null ? list.size : grid.size
     if (start <= 0 && end >= size) return val
     start = start.min(size)
@@ -404,7 +404,7 @@ const class AxonFuncs
     if (val is List) { ((List)val).each(toListIterator(fn)); return null }
     if (val is Str)  { ((Str)val).each(toStrIterator(fn)); return null }
     if (val is ObjRange) { ((ObjRange)val).toIntRange.each(toRangeIterator(fn)); return null }
-    throw argErr("each", val)
+    throw argTypeErr("each", "val", "Stream, Grid, Dict, List, Str, or Range", val)
   }
 
   ** Iterate the items of a collection until the given function returns
@@ -426,7 +426,7 @@ const class AxonFuncs
     if (val is List) return ((List)val).eachWhile(toListIterator(fn))
     if (val is Str)  return ((Str)val).eachWhile(toStrIterator(fn))
     if (val is ObjRange) return ((ObjRange)val).toIntRange.eachWhile(toRangeIterator(fn))
-    throw argErr("eachWhile", val)
+    throw argTypeErr("eachWhile", "val", "Stream, Grid, Dict, List, Str, or Range", val)
   }
 
   ** Map list, dict, or grid by applying the given mapping function.
@@ -472,7 +472,7 @@ const class AxonFuncs
     if (val is Dict) return Etc.dictMap(val, toDictIterator(fn))
     if (val is List) return ((List)val).map(toListIterator(fn))
     if (val is ObjRange) return ((ObjRange)val).toIntRange.map(toRangeIterator(fn))
-    throw argErr("map", val)
+    throw argTypeErr("map", "val", "Stream, Grid, Dict, List, or Range", val)
   }
 
   ** Map each item in a list or grid to zero or more new items
@@ -506,7 +506,7 @@ const class AxonFuncs
         return r as List ?: throw fnReturnErr("flatMap", "List", r)
       }
     }
-    throw argErr("flatMap", val)
+    throw argTypeErr("flatMap", "val", "Stream, Grid, or List", val)
   }
 
   ** Find the first matching item in a list or grid by
@@ -540,7 +540,7 @@ const class AxonFuncs
     if (val is Grid) return ((Grid)val).find(toGridPredicate("find", fn))
     if (val is Dict) return Etc.dictFind(val, toDictPredicate("find", fn))
     if (val is List) return ((List)val).find(toListPredicate("find", fn))
-    throw argErr("find", val)
+    throw argTypeErr("find", "val", "Stream, Grid, Dict, or List", val)
   }
 
   ** Find the index of the first item in a list or grid that matches
@@ -556,7 +556,7 @@ const class AxonFuncs
   {
     if (val is Grid) { r := ((Grid)val).findIndex(toGridPredicate("findIndex", fn)); return r == null ? null : Number.makeInt(r) }
     if (val is List) { r := ((List)val).findIndex(toListPredicate("findIndex", fn)); return r == null ? null : Number.makeInt(r) }
-    throw argErr("findIndex", val)
+    throw argTypeErr("findIndex", "val", "Grid or List", val)
   }
 
   ** Find all the items in a list, dict, or grid by applying
@@ -593,7 +593,7 @@ const class AxonFuncs
     if (val is Grid) return ((Grid)val).findAll(toGridPredicate("findAll", fn))
     if (val is List) return ((List)val).findAll(toListPredicate("findAll", fn))
     if (val is Dict) return Etc.dictFindAll(val, toDictPredicate("findAll", fn))
-    throw argErr("findAll", val)
+    throw argTypeErr("findAll", "val", "Stream, Grid, List, or Dict", val)
   }
 
   ** Apply a [filter](doc.xeto::Filters) expression to a collection
@@ -634,13 +634,13 @@ const class AxonFuncs
 
     if (v is MStream) return FilterStream(v, filter)
 
-    list := v as Obj?[] ?: throw argErr("filter val", v)
+    list := v as Obj?[] ?: throw argTypeErr("filter", "val", "Grid, Stream, or List", v)
     return list.findAll |item|
     {
       if (item == null) return false
       if (item is Dict) return filter.matches(item, cx)
       if (item is Col) return filter.matches(((Col)item).meta, cx)
-      throw argErr("filter item", item)
+      throw argTypeErr("filter", "val", "List of Dict or Col", item)
     }
   }
 
@@ -674,7 +674,7 @@ const class AxonFuncs
     if (val is List) return ((List)val).all(toListPredicate("all", fn))
     if (val is Dict) return Etc.dictAll(val, toDictPredicate("all", fn))
     if (val is Str) return ((Str)val).all(toStrPredicate("all", fn))
-    throw argErr("all", val)
+    throw argTypeErr("all", "val", "Stream, Grid, List, Dict, or Str", val)
   }
 
   ** Return if any the items in a list, dict, or grid match the
@@ -707,7 +707,7 @@ const class AxonFuncs
     if (val is List) return ((List)val).any(toListPredicate("any", fn))
     if (val is Dict) return Etc.dictAny(val, toDictPredicate("any", fn))
     if (val is Str) return ((Str)val).any(toStrPredicate("any", fn))
-    throw argErr("any", val)
+    throw argTypeErr("any", "val", "Stream, Grid, List, Dict, or Str", val)
   }
 
   ** Reduce a collection to a single value with the given reducer
@@ -738,7 +738,7 @@ const class AxonFuncs
     if (val is MStream) return ReduceStream(val, init, fn).run
     if (val is Grid) val = ((Grid)val).toRows
     if (val is List) return ((List)val).reduce(init) |acc, item, index| { fn.call(cx, [acc, item, Number(index)]) }
-    throw argErr("reduce", val)
+    throw argTypeErr("reduce", "val", "Stream, Grid, or List", val)
   }
 
   ** Find the given item in a list, and move it to the given index.  All
@@ -773,7 +773,7 @@ const class AxonFuncs
       if (key == null) throw ArgErr("unique key required for grid")
       return ((Grid)val).unique(key as Obj[] ?: [key])
     }
-    throw argErr("unique", val)
+    throw argTypeErr("unique", "val", "List or Grid", val)
   }
 
   ** Flatten a list to a single level.  If given a list of
@@ -1002,7 +1002,7 @@ const class AxonFuncs
   {
     if (val is MStream) return FoldStream(val, fn).run
 
-    list := val as List ?: throw argErr("fold", val)
+    list := val as List ?: throw argTypeErr("fold", "val", "Stream or List", val)
     cx := AxonContext.cur
     args := Obj?[foldStartVal, null]
     r := fn.call(cx, args)
@@ -1287,7 +1287,7 @@ const class AxonFuncs
     if (val is Dict)  return ((Dict)val).trap(name, null)
     if (val is Comp)  return ((Comp)val).trap(name, null)
     if (val is Ref) return (AxonContext.cur.deref(val) ?: throw UnknownRecErr(val.toStr)).trap(name, null)
-    throw argErr("trap", val)
+    throw argTypeErr("trap", "val", "Dict, Comp, or Ref", val)
   }
 //////////////////////////////////////////////////////////////////////////
 // Grid
@@ -1303,7 +1303,7 @@ const class AxonFuncs
   {
     if (val is Grid) return ((Grid)val).meta
     if (val is Col)  return ((Col)val).meta
-    throw argErr("meta", val)
+    throw argTypeErr("meta", "val", "Grid or Col", val)
   }
 
   ** Get the columns from a grid as a list.
@@ -1339,7 +1339,7 @@ const class AxonFuncs
   @Api @Axon static Str name(Obj? val)
   {
     if (val is Col)  return ((Col)val).name
-    throw argErr("name", val)
+    throw argTypeErr("name", "val", "Col", val)
   }
 
   ** Return new grid with grid level meta-data replaced by given
@@ -1352,7 +1352,7 @@ const class AxonFuncs
   {
     if (grid is Grid) return ((Grid)grid).setMeta(meta)
     if (grid is MStream) return SetMetaStream(grid, meta)
-    throw argErr("setMeta", grid)
+    throw argTypeErr("setMeta", "grid", "Grid or Stream", grid)
   }
 
   ** Return new grid with additional grid level meta-data tags.
@@ -1366,7 +1366,7 @@ const class AxonFuncs
   {
     if (grid is Grid) return ((Grid)grid).addMeta(meta)
     if (grid is MStream) return AddMetaStream(grid, meta)
-    throw argErr("setMeta", grid)
+    throw argTypeErr("addMeta", "grid", "Grid or Stream", grid)
   }
 
   ** Join two grids by column name.  Current implementation requires:
@@ -1466,7 +1466,7 @@ const class AxonFuncs
   {
     if (grid is Grid) return ((Grid)grid).reorderCols(colNames)
     if (grid is MStream) return ReorderColsStream(grid, colNames)
-    throw argErr("reorderCols", grid)
+    throw argTypeErr("reorderCols", "grid", "Grid or Stream", grid)
   }
 
   ** Return a new grid with column meta-data replaced by given meta dict.
@@ -1476,7 +1476,7 @@ const class AxonFuncs
   {
     if (grid is Grid) return ((Grid)grid).setColMeta(name, meta)
     if (grid is MStream) return SetColMetaStream(grid, name, meta)
-    throw argErr("setColMeta", grid)
+    throw argTypeErr("setColMeta", "grid", "Grid or Stream", grid)
   }
 
   ** Return a new grid with additional column meta-data.
@@ -1487,7 +1487,7 @@ const class AxonFuncs
   {
     if (grid is Grid) return ((Grid)grid).addColMeta(name, meta)
     if (grid is MStream) return AddColMetaStream(grid, name, meta)
-    throw argErr("addColMeta", grid)
+    throw argTypeErr("addColMeta", "grid", "Grid or Stream", grid)
   }
 
   ** Return a new grid with the given column removed.
@@ -1497,7 +1497,7 @@ const class AxonFuncs
   {
     if (grid is Grid) return ((Grid)grid).removeCol(col)
     if (grid is MStream) return RemoveColsStream(grid, [col])
-    throw argErr("removeCol", grid)
+    throw argTypeErr("removeCol", "grid", "Grid or Stream", grid)
   }
 
   ** Return a new grid with all the given columns removed.
@@ -1507,7 +1507,7 @@ const class AxonFuncs
   {
     if (grid is Grid) return ((Grid)grid).removeCols(cols)
     if (grid is MStream) return RemoveColsStream(grid, cols)
-    throw argErr("removeCols", grid)
+    throw argTypeErr("removeCols", "grid", "Grid or Stream", grid)
   }
 
   ** Return a new grid with keeps the given columns, but removes
@@ -1521,7 +1521,7 @@ const class AxonFuncs
   {
     if (grid is Grid) return ((Grid)grid).keepCols(cols)
     if (grid is MStream) return KeepColsStream(grid, cols)
-    throw argErr("keepCols", grid)
+    throw argTypeErr("keepCols", "grid", "Grid or Stream", grid)
   }
 
   ** Add an additional Dict row to the end of a grid.
@@ -1718,7 +1718,7 @@ const class AxonFuncs
   {
     // ts as date
     if (ts is DateTime) ts = ((DateTime)ts).date
-    else if (ts isnot Date) throw argErr("occurred", ts)
+    else if (ts isnot Date) throw argTypeErr("occurred", "ts", "Date or DateTime", ts)
     date := (Date)ts
 
     return toDateSpan(range).contains(date)
@@ -1734,7 +1734,7 @@ const class AxonFuncs
     if (val is Span) return ((Span)val).start
     if (val is DateSpan) return ((DateSpan)val).start
     if (val is ObjRange) return ((ObjRange)val).start
-    throw argErr("start", val)
+    throw argTypeErr("start", "val", "Span, DateSpan, or Range", val)
   }
 
   ** End value of a DateSpan, Span, or a range.
@@ -1743,7 +1743,7 @@ const class AxonFuncs
     if (val is Span) return ((Span)val).end
     if (val is DateSpan) return ((DateSpan)val).end
     if (val is ObjRange) return ((ObjRange)val).end
-    throw argErr("end", val)
+    throw argTypeErr("end", "val", "Span, DateSpan, or Range", val)
   }
 
   ** DateSpan for this week as `sun..sat` (uses locale start of week)
@@ -1993,7 +1993,7 @@ const class AxonFuncs
   {
     if (val is DateTime) return ((DateTime)val).date
     if (val is Number) return Date(((Number)val).toInt, Month.vals[month.toInt-1], day.toInt)
-    throw argErr("date", val)
+    throw argTypeErr("date", "val", "DateTime or Number", val)
   }
 
   ** If val is a DateTime: get time portion of the timestamp.
@@ -3513,12 +3513,6 @@ const class AxonFuncs
 
   ** ArgErr for a callback result that does not fit
   internal static ArgErr fnReturnErr(Str func, Str expect, Obj? val) { ArgErr(FantomFn.fnReturnMsg(func, expect, val)) }
-
-  internal static Err argErr(Str name, Obj? val)
-  {
-    t := val == null ? "null" : val.typeof.qname
-    return ArgErr("Invalid arg '$t' to 'core::$name'")
-  }
 
   private const static Unit unitYear  := Unit("year")
   private const static Unit unitMo    := Unit("mo")

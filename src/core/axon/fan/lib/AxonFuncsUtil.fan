@@ -73,7 +73,7 @@ const class AxonFuncsUtil
       if (func != null)  return ascending ? grid.sort(func) : grid.sortr(func)
     }
 
-    throw AxonFuncs.argErr("sort", val)
+    throw AxonFuncs.argTypeErr("sort", "val", "List or Grid", val)
   }
 
   static Grid gridColKinds(Grid g)
