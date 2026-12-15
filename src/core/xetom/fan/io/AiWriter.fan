@@ -6,6 +6,7 @@
 //   14 May 2026  Brian Frank  Creation
 //
 
+using util
 using xeto
 using haystack
 
@@ -52,12 +53,77 @@ class AiWriter
     return scalar(x)
   }
 
-  ** Format error with message and stack trace
-  This err(Err e)
+  ** Format error with its message; if it has a cause then the cause and
+  ** its Fantom frames down to where Axon called into Fantom; then the
+  ** Axon call stack.  Internal frames of the Axon interpreter are never
+  ** written since the Axon stack locates the error
+  This err(Err e, Str? axonTrace := null)
   {
-    w("ERROR: $e.toStr").nl
-    e.trace(out)
+    w("ERROR: $e").nl
+    root := e
+    while (root.cause != null) root = root.cause
+    if (root !== e)
+    {
+      rootStr := root.toStr
+      if (!e.toStr.contains(rootStr)) w("Cause: $rootStr").nl
+      fantomFrames(root, rootStr)
+    }
+    if (axonTrace != null) axonFrames(axonTrace)
     return this
+  }
+
+  ** Fantom frames of an err from the throw down to the Axon call;
+  ** none if the err has a file loc since its message says where
+  private Void fantomFrames(Err root, Str rootStr)
+  {
+    if (hasLoc(root)) return
+    lines := root.traceToStr.splitLines
+    skip := rootStr.splitLines.size
+    n := 0
+    Str? last := null
+    lines.eachWhile |line, i|
+    {
+      if (i < skip || line.trim.isEmpty) return null
+      if (n >= maxFrames || isAxonCall(line)) return line
+      if (isRuntime(line)) return null
+      method := line.split('(').first
+      if (method == last) return null // default param wrapper
+      last = method
+      w(line).nl
+      n++
+      return null
+    }
+  }
+
+  ** Is trace line where Axon called into Fantom or the clipped tail
+  private static Bool isAxonCall(Str line)
+  {
+    line.contains("fan.sys.Method") || line.contains("reflect.") ||
+    line.contains("axon::FantomFn") || line.contains("More...")
+  }
+
+  ** Is trace line in the Java or Fantom runtime
+  private static Bool isRuntime(Str line)
+  {
+    s := line.trim
+    return s.startsWith("java.") || s.startsWith("jdk.") || s.startsWith("fan.sys.")
+  }
+
+  ** Does err have a known file loc
+  private static Bool hasLoc(Err e)
+  {
+    loc := (e as XetoErr)?.loc ?: (e as FileLocErr)?.loc
+    return loc != null && !loc.isUnknown
+  }
+
+  ** Axon call stack clipped to maxFrames
+  private Void axonFrames(Str trace)
+  {
+    lines := trace.splitLines.findAll { !it.trim.isEmpty }
+    if (lines.isEmpty) return
+    w("Axon stack:").nl
+    lines.eachRange(0..<lines.size.min(maxFrames)) |line| { w(line).nl }
+    if (lines.size > maxFrames) w("  ${lines.size - maxFrames} more").nl
   }
 
   ** Scalar as toStr truncated to truncate chars
@@ -172,6 +238,9 @@ class AiWriter
 
   ** Max list items written before clipping
   static const Int maxItems := 100
+
+  ** Max Fantom and max Axon frames written for an error
+  static const Int maxFrames := 5
 
   private StrBuf? buf
   protected OutStream out
