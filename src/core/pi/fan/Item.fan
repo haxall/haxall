@@ -77,13 +77,14 @@ const mixin Item
   ** row's other tags from `rec.meta`.
   virtual Item? rec() { null }
 
-  ** Spec type for this item resolved from data
+  ** Spec type for this item resolved from data, or `sys::Obj` if its
+  ** spec is not in the namespace
   virtual Spec spec()
   {
     ns := PiEnv.cur.ns
     ref := meta["spec"] as Ref
-    if (ref != null) return ns.spec(ref.id)
-    return ns.specOf(data, false) ?: PiEnv.cur.ns.spec("sys::Obj")
+    spec := ref != null ? ns.spec(ref.id, false) : ns.specOf(data, false)
+    return spec ?: ns.spec("sys::Obj")
   }
 
   ** Navigation children face if this item exposes one
