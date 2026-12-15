@@ -42,6 +42,7 @@ const class XetoFuncs
       if (!id.startsWith("lib:")) throw ArgErr("Invalid ref format: $id")
       name = id[4..-1]
     }
+    else if (name isnot Str) throw ArgErr("specLib name must be Str or Ref, not $name.typeof")
     return curContext.ns.lib(name, checked)
   }
 

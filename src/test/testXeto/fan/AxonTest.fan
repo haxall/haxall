@@ -205,6 +205,7 @@ class AxonTest : AbstractAxonTest
     verifySame(eval("""specLib(@lib:ph.points)"""), ns.lib("ph.points"))
     verifyEq(eval("""specLib("badone", false)"""), null)
     verifyEq(eval("""specLib(@lib:bad.one, false)"""), null)
+    verifyEvalErr("specLib(Str)", ArgErr#)
 
     // specLibs
     verifyDictsEq(eval("""specLibs()"""), ns.libs)
