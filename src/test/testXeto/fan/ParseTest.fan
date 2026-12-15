@@ -109,6 +109,20 @@ class ParseTest : AbstractXetoTest
       )
     opts = null
 
+    // unresolved types with vals
+    verifyAst(ns, opts,
+      Str<|Foo: Vehicle {
+             fuel: FuelType <invariant> "electric"
+           }|>,
+        ["name":"Foo", "base":Ref("proj::Vehicle"), "spec":s,
+         "slots":Etc.makeMapGrid(null, ["name":"fuel", "type":Ref("proj::FuelType"), "invariant":m, "val":"electric"]).reorderCols(["name", "type", "invariant", "val"])]
+      )
+    verifyAst(ns, opts,
+      Str<|Foo: Dict <bar: Unknown {x:"1"}>|>,
+        ["name":"Foo", "base":Ref("sys::Dict"), "spec":s, "bar":Etc.dict2("spec", Ref("proj::Unknown"), "x", "1")],
+        false
+      )
+
     // dict
     verifyAst(ns, opts,
       Str<|Foo: { n: Str }

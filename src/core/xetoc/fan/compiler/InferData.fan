@@ -44,7 +44,7 @@ internal abstract class InferData : Step
 
   private Void inferScalar(AScalar scalar)
   {
-    if (scalar.typeRef == null || isObj(scalar.type))
+    if (scalar.typeRef == null || (scalar.typeRefIsResolved && isObj(scalar.type)))
       scalar.typeRef = sys.str
   }
 
@@ -68,12 +68,16 @@ internal abstract class InferData : Step
     if (dict.typeRef == null) dict.typeRef = sys.dict
 
     // infer slots and globals from spec
-    // meta only infers slots with a value, so walk the dict not the vocabulary
-    members := dict.isSpecMeta ? this.metas : dict.type.members
-    if (dict.isMeta)
-      dict.each |v, n| { slot := members.get(n, false); if (slot != null) inferDictSlot(dict, slot) }
-    else
-      members.each |slot| { inferDictSlot(dict, slot) }
+    // meta only infers slots with a value, so walk the dict not the vocabulary;
+    // readAst allows unresolved types
+    if (dict.isSpecMeta || dict.typeRefIsResolved)
+    {
+      members := dict.isSpecMeta ? this.metas : dict.type.members
+      if (dict.isMeta)
+        dict.each |v, n| { slot := members.get(n, false); if (slot != null) inferDictSlot(dict, slot) }
+      else
+        members.each |slot| { inferDictSlot(dict, slot) }
+    }
 
     // infer values from parameterized of
     of := dictOf(dict)
