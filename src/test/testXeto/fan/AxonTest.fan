@@ -146,6 +146,34 @@ class AxonTest : AbstractAxonTest
     verifyErr(SyntaxErr#) { makeContext.eval(Str<|do names: 3; {a}.axon::names() end|>) }
   }
 
+  @HxTestProj
+  Void testUnknownHints()
+  {
+    initNamespace(["hx.math"])
+    cx := makeContext
+    AxonHints.map.each |hint, name|
+    {
+      // name is still unknown and every func in hint resolves
+      verifyNull(cx.resolveTopFn(name, false), name)
+      m := Regex<|(\w+)\(|>.matcher(hint)
+      while (m.find) verifyNotNull(cx.resolveTopFn(m.group(1), false), "$name: $hint")
+    }
+
+    verifyEvalErrMsg(Str<|typeof(3)|>, "Unknown symbol 'typeof'; use specOf(x) or debugType(x)")
+    verifyEvalErrMsg(Str<|{a}.keys|>, "Unknown symbol 'keys'; use names(dict)")
+    verifyEvalErrMsg(Str<|notAFuncAtAll(3)|>, "Unknown symbol 'notAFuncAtAll'")
+
+    // hints do what they say
+    verifyEq(cx.eval(Str<|specQName(specOf(3))|>), "sys::Number")
+    verifyEq(cx.eval(Str<|floor(3.7)|>), Number(3))
+    verifyEq(cx.eval(Str<|[{a:1}].toGrid.toRecList.size|>), Number(1))
+    verifyEq(cx.eval(Str<|[{a:1}, {a:2}].toGrid.findAll(r => r->a > 1).size|>), Number(1))
+    verifyEq(cx.eval(Str<|[1, 2, 3, 4][-2..-1]|>), Obj?[Number(3), Number(4)])
+    verifyEq(cx.eval(Str<|"hello"[0..2]|>), "hel")
+    verifyEq(cx.eval(Str<|[3, 1, 2].sortr|>), Obj?[Number(3), Number(2), Number(1)])
+    verifyEq(cx.eval(Str<|debugType(3)|>) is Str, true)
+  }
+
   Void verifyEvalErrMsg(Str expr, Str msg)
   {
     cx := makeContext

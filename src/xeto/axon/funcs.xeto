@@ -288,6 +288,17 @@
   //     [10, 4, 3, 7].find(isOdd)
   find: Func { val: Obj, fn: Func, returns: Obj? }
 
+  // Find the index of the first item in a list or grid that matches
+  // the given filter function or return null if no match.  The function
+  // takes `(val)` or `(val, index)` and returns true to match.
+  // Also see [find()].
+  //
+  // Examples:
+  //
+  //     // index of first odd number
+  //     [10, 4, 3, 7].findIndex(isOdd)  >>  2
+  findIndex: Func { val: Obj, fn: Func, returns: Obj? }
+
   // Find all the items in a list, dict, or grid by applying
   // the given filter function.  Also see [find()].
   //
@@ -1833,6 +1844,14 @@
   //     "a, b, c".split(",")            >>  ["a", "b", "c"]
   //     "a, b, c".split(",", {noTrim})  >>  ["a", " b", " c"]
   split: Func { val: Str, sep: Str?, opts: Dict?, returns: Obj? }
+
+  // Split a string into lines.  Lines end with "\n", "\r\n", or "\r"
+  // and are not trimmed.
+  //
+  // Examples:
+  //
+  //     "a\n b\r\nc".splitLines  >>  ["a", " b", "c"]
+  splitLines: Func { val: Str, returns: Obj? }
 
   // Return this string with the first character converted to
   // uppercase.  The case conversion is for ASCII only.

@@ -504,6 +504,22 @@ const class AxonFuncs
     throw argErr("findAll", val)
   }
 
+  ** Find the index of the first item in a list or grid that matches
+  ** the given filter function or return null if no match.  The function
+  ** takes `(val)` or `(val, index)` and returns true to match.
+  ** Also see [find()].
+  **
+  ** Examples:
+  **
+  **     // index of first odd number
+  **     [10, 4, 3, 7].findIndex(isOdd)  >>  2
+  @Api @Axon static Obj? findIndex(Obj val, Callable fn)
+  {
+    if (val is Grid) { r := ((Grid)val).findIndex(toGridIterator(fn)); return r == null ? null : Number.makeInt(r) }
+    if (val is List) { r := ((List)val).findIndex(toListIterator(fn)); return r == null ? null : Number.makeInt(r) }
+    throw argErr("findIndex", val)
+  }
+
   ** Find all the items in a list, dict, or grid by applying
   ** the given filter function.  Also see [find()].
   **
@@ -2868,6 +2884,14 @@ const class AxonFuncs
     trim := opts.missing("noTrim")
     return val.split(sep[0], trim)
   }
+
+  ** Split a string into lines.  Lines end with "\n", "\r\n", or "\r"
+  ** and are not trimmed.
+  **
+  ** Examples:
+  **
+  **     "a\n b\r\nc".splitLines  >>  ["a", " b", "c"]
+  @Api @Axon static Obj? splitLines(Str val) { val.splitLines }
 
   ** Return this string with the first character converted to
   ** uppercase.  The case conversion is for ASCII only.

@@ -234,3 +234,9 @@ Scope methods never throw.  `define` and `assign` return null on
 success or an error message, and `lookup` returns a marker.
 `AxonContext.resolve`, `define`, and `assign` turn these into
 `EvalErr` with the Axon location of the expression.
+
+An unknown symbol error appends a hint from `AxonHints` for names
+that come from other languages, such as `typeof` or `keys`.  It is a
+curated table rather than near names by edit distance, which were
+wrong far more often than right.  `testXeto::AxonTest` checks each
+func a hint names still resolves.

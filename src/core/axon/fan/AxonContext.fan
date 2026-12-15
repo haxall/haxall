@@ -111,7 +111,7 @@ abstract class AxonContext : HaystackContext, CompContext
     if (list.size == 1) return list.first
     if (list.isEmpty)
     {
-      if (checked) throw EvalErr("Unknown symbol '$name'", this, loc)
+      if (checked) throw EvalErr("Unknown symbol '$name'" + AxonHints.unknown(name), this, loc)
       return null
     }
 
