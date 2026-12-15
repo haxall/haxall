@@ -61,10 +61,8 @@ const class AxonFuncs
   **      list[3]  >>  list.get(3)
   **
   ** See [hx.doc.haxall::AxonLang#get-and-trap-operators].
-  @Api @Axon static Obj? get(Obj? val, Obj? key)
+  @Api @Axon static Obj? get(Obj val, Obj key)
   {
-    if (val == null) throw argErr("get", val)
-    if (key == null) throw ArgErr("get key must not be null")
     if (val is Dict) return ((Dict)val).get(key)
     if (val is Comp) return ((Comp)val).get(key)
     if (key is ObjRange) return val->getRange(((ObjRange)key).toIntRange)

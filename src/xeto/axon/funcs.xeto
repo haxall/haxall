@@ -36,7 +36,7 @@
   //      list[3]  >>  list.get(3)
   //
   // See [hx.doc.haxall::AxonLang#get-and-trap-operators].
-  get: Func { val: Obj?, key: Obj?, returns: Obj? }
+  get: Func { val: Obj, key: Obj, returns: Obj? }
 
   // Get an item from a str, list, or grid safely when an index is out of bounds:
   //   - str(num): get a character at index or null if index invalid

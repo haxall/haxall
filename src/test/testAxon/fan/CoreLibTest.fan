@@ -1830,11 +1830,6 @@ class CoreLibTest : HaystackTest
     // null args
     verifyArgErr("date(null)",      "Invalid arg 'null' to 'core::date'")
 
-    // get
-    verifyArgErr("null[0]",         "Invalid arg 'null' to 'core::get'")
-    verifyArgErr("{a:1}[null]",     "get key must not be null")
-    verifyArgErr("\"abc\"[null]",   "get key must not be null")
-    verifyArgErr("[1, 2][null]",    "get key must not be null")
     verifyArgErr("\"abc\"[null..1]", "Cannot convert to int range: null..1", CastErr#)
 
     // to/as unit
