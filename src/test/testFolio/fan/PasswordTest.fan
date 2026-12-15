@@ -113,6 +113,46 @@ class PasswordTest : Test
   }
 
 //////////////////////////////////////////////////////////////////////////
+// Failed Save
+//////////////////////////////////////////////////////////////////////////
+
+  Void testFailedSave()
+  {
+    file := tempDir + `passwords.props`
+    config := FolioConfig { it.dir = tempDir; it.log = Log.get("test") }
+    ps := PasswordStore.open(file, config)
+    ps.set("a", "alpha")
+    ps.set("b", "beta")
+    orig := file.readAllStr
+
+    // a dir in place of the temp file makes each save fail
+    tmp := tempDir.plus(`.passwords.props.tmp/`)
+    config.log.level = LogLevel.silent
+    try
+    {
+      tmp.create; verifyErr(IOErr#) { ps.set("a", "alpha2") }
+      tmp.create; verifyErr(IOErr#) { ps.remove("b") }
+      tmp.create; verifyErr(IOErr#) { ps.writeBuf(Buf().writeProps(["c":PasswordStore.encode("gamma")])) }
+    }
+    finally config.log.level = LogLevel.info
+
+    // file and cache are unchanged
+    verifyEq(file.readAllStr, orig)
+    verifyEq(ps.get("a"), "alpha")
+    verifyEq(ps.get("b"), "beta")
+    verifyEq(ps.get("c"), null)
+    verifyEq(PasswordStore.open(file, config).get("a"), "alpha")
+
+    // a failed save removes its temp file, so saves work again
+    verifyFalse(tmp.exists)
+    ps.set("a", "alpha3")
+    verifyEq(ps.get("a"), "alpha3")
+    verifyEq(PasswordStore.open(file, config).get("a"), "alpha3")
+    verifyEq(PasswordStore.open(file, config).get("b"), "beta")
+    verifyFalse(tempDir.plus(`.passwords.props.tmp`).exists)
+  }
+
+//////////////////////////////////////////////////////////////////////////
 // Utils
 //////////////////////////////////////////////////////////////////////////
 

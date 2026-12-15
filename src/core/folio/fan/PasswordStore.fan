@@ -160,18 +160,26 @@ const class PasswordStore
 
   private Obj? update(Str:Str newCache)
   {
-    // update cache
-    cacheRef.val = newCache.toImmutable
-
-    // rewrite file
-    out := file.out
+    // write a temp file and atomically move it over the file; writing
+    // the file directly truncates it first, so a failed or interrupted
+    // write would lose every password; the leading dot keeps a temp file
+    // left by a crash out of backups
+    tmp := file.parent.plus(`.${file.name}.tmp`, false)
     try
-      file.writeProps(newCache)
+    {
+      out := tmp.out
+      try { out.writeProps(newCache, false); out.sync } finally { out.close }
+      tmp.atomicMove(file)
+    }
     catch (Err e)
-      log.err("Failed to save $file", e)
-    finally
-      out.close
+    {
+      tmp.delete
+      log.err("Failed to save ${file}", e)
+      throw e
+    }
 
+    // update cache only once the file is saved
+    cacheRef.val = newCache.toImmutable
     return "updated"
   }
 
