@@ -63,6 +63,8 @@ const class AxonFuncs
   ** See [hx.doc.haxall::AxonLang#get-and-trap-operators].
   @Api @Axon static Obj? get(Obj? val, Obj? key)
   {
+    if (val == null) throw argErr("get", val)
+    if (key == null) throw ArgErr("get key must not be null")
     if (val is Dict) return ((Dict)val).get(key)
     if (val is Comp) return ((Comp)val).get(key)
     if (key is ObjRange) return val->getRange(((ObjRange)key).toIntRange)
@@ -466,7 +468,15 @@ const class AxonFuncs
   {
     if (val is MStream) return FlatMapStream(val, fn)
     if (val is Grid) return ((Grid)val).flatMap(toGridIterator(fn))
-    if (val is List) return ((List)val).flatMap(toListIterator(fn))
+    if (val is List)
+    {
+      f := toListIterator(fn)
+      return ((List)val).flatMap |v, i|
+      {
+        Obj? r := f(v, i)
+        return r as List ?: throw ArgErr("flatMap fn must return List, not ${r?.typeof}")
+      }
+    }
     throw argErr("flatMap", val)
   }
 
@@ -729,7 +739,11 @@ const class AxonFuncs
   @Api @Axon static Obj? unique(Obj val, Obj? key := null)
   {
     if (val is List) return ((List)val).unique
-    if (val is Grid) return ((Grid)val).unique(key as Obj[] ?: [key])
+    if (val is Grid)
+    {
+      if (key == null) throw ArgErr("unique key required for grid")
+      return ((Grid)val).unique(key as Obj[] ?: [key])
+    }
     throw argErr("unique", val)
   }
 
@@ -1876,7 +1890,7 @@ const class AxonFuncs
   {
     if (val is DateTime) return ((DateTime)val).date
     if (val is Number) return Date(((Number)val).toInt, Month.vals[month.toInt-1], day.toInt)
-    throw ArgErr("Invalid val type: $val.typeof")
+    throw argErr("date", val)
   }
 
   ** If val is a DateTime: get time portion of the timestamp.
@@ -2058,7 +2072,7 @@ const class AxonFuncs
   {
     if (val == null) return null
     if (unit == null) return Number(val.toFloat)
-    u := unit is Number ? ((Number)unit).unit : Number.loadUnit(unit)
+    u := toUnit("to", unit)
     if (val.unit === u) return val
     if (val.unit == null)  return Number(val.toFloat, u)
     if (u == null) return Number(val.toFloat)
@@ -2078,9 +2092,17 @@ const class AxonFuncs
   {
     if (val == null) return null
     if (unit == null) return val
-    u := unit is Number ? ((Number)unit).unit : Number.loadUnit(unit)
+    u := toUnit("as", unit)
     if (val.unit === u) return val
     return Number(val.toFloat, u)
+  }
+
+  ** Unit from Str or Number for to() and as()
+  private static Unit? toUnit(Str func, Obj unit)
+  {
+    if (unit is Number) return ((Number)unit).unit
+    if (unit is Str) return Number.loadUnit(unit)
+    throw ArgErr("$func unit must be Str or Number, not $unit.typeof")
   }
 
 //////////////////////////////////////////////////////////////////////////

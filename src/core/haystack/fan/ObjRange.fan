@@ -47,14 +47,12 @@ const final class ObjRange
   }
 
   ** Return as an inclusive sys::Range
-  Range toIntRange()
+  Range toIntRange() { Range.makeInclusive(toInt(start), toInt(end)) }
+
+  private Int toInt(Obj? x)
   {
-    try
-    {
-      s := start; si := s is Number ? ((Number)s).toInt : (Int)s
-      e := end;   ei := e is Number ? ((Number)e).toInt : (Int)e
-      return Range.makeInclusive(si, ei)
-    }
-    catch (CastErr e) throw CastErr("Cannot convert to int range: $this")
+    if (x is Number) return ((Number)x).toInt
+    if (x is Int) return x
+    throw CastErr("Cannot convert to int range: $this")
   }
 }

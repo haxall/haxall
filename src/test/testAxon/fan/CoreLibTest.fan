@@ -1822,6 +1822,43 @@ class CoreLibTest : HaystackTest
   }
 
 //////////////////////////////////////////////////////////////////////////
+// Arg Errs
+//////////////////////////////////////////////////////////////////////////
+
+  Void testArgErrs()
+  {
+    // null args
+    verifyArgErr("date(null)",      "Invalid arg 'null' to 'core::date'")
+
+    // get
+    verifyArgErr("null[0]",         "Invalid arg 'null' to 'core::get'")
+    verifyArgErr("{a:1}[null]",     "get key must not be null")
+    verifyArgErr("\"abc\"[null]",   "get key must not be null")
+    verifyArgErr("[1, 2][null]",    "get key must not be null")
+    verifyArgErr("\"abc\"[null..1]", "Cannot convert to int range: null..1", CastErr#)
+
+    // to/as unit
+    verifyArgErr("75.as(true)", "as unit must be Str or Number, not sys::Bool")
+    verifyArgErr("75.to(true)", "to unit must be Str or Number, not sys::Bool")
+
+    // callback returns
+    verifyArgErr("[1, 2].flatMap(x => {a:x})",   "flatMap fn must return List, not haystack::Dict1")
+    verifyArgErr("[1, 2].sort((a, b) => \"x\")", "sort fn must return Number, not sys::Str")
+
+    // grid unique
+    verifyArgErr("[{a:1}].toGrid.unique", "unique key required for grid")
+  }
+
+  Void verifyArgErr(Str axon, Str msg, Type type := ArgErr#)
+  {
+    EvalErr? err := null
+    try { eval(axon) } catch (EvalErr e) { err = e }
+    if (err == null) fail("EvalErr not thrown: $axon")
+    verifyEq(err.cause?.typeof, type)
+    verifyEq(err.cause.msg, msg)
+  }
+
+//////////////////////////////////////////////////////////////////////////
 // Check Syntax
 //////////////////////////////////////////////////////////////////////////
 
