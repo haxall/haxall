@@ -453,16 +453,13 @@ abstract class AxonContext : HaystackContext, CompContext
   private Str:Obj? stashRef := [:]
 
   ** Cache regular expression construction
-  internal Regex toRegex(Obj s)
+  internal Regex toRegex(Str func, Obj x)
   {
-    try
-    {
-      if (regex == null) regex = Str:Regex[:]
-      r := regex[s]
-      if (r == null) regex[s] = r = Regex.fromStr(s)
-      return r
-    }
-    catch (CastErr e) throw CastErr("regex must be Str, not $s.typeof")
+    s := x as Str ?: throw AxonFuncs.argTypeErr(func, "regex", "Str", x)
+    if (regex == null) regex = Str:Regex[:]
+    r := regex[s]
+    if (r == null) regex[s] = r = Regex.fromStr(s)
+    return r
   }
 
 //////////////////////////////////////////////////////////////////////////

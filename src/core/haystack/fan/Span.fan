@@ -36,7 +36,7 @@ const final class Span
       return makeDateTimes(SpanMode.abs, parseDateTime(toks[0], tz), parseDateTime(toks[1], tz))
     }
     catch (Err e) {}
-    if (checked) throw ParseErr(str)
+    if (checked) throw ParseErr("Invalid Span: '$str'")
     return null
   }
 

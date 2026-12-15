@@ -137,12 +137,14 @@ const class FantomFn : TopFn
     catch (EvalErr e)
       throw e
     catch (Err e)
-      throw argErr(cx, args, callLoc) ?: EvalErr("Func failed: $sig; args: ${argsToStr(args)}\n  $e", cx, callLoc, e)
+      throw argErr(cx, args, callLoc, e) ?: EvalErr("Func failed: $sig; args: ${argsToStr(args)}\n  $e", cx, callLoc, e)
   }
 
-  ** On failure only: err for first arg that does not fit its param or null
-  private EvalErr? argErr(AxonContext cx, Obj?[] args, FileLoc callLoc)
+  ** On failure only: err for first arg that does not fit its param or null;
+  ** an ArgErr that starts with the func name is used as is
+  private EvalErr? argErr(AxonContext cx, Obj?[] args, FileLoc callLoc, Err e)
   {
+    if (e is ArgErr && e.msg.startsWith("$name ")) return EvalErr(e.msg, cx, callLoc, e)
     if (!method.isStatic) return null
     ps := method.params
     for (i := 0; i<ps.size; ++i)
@@ -156,6 +158,7 @@ const class FantomFn : TopFn
       }
       arg := args[i]
       if (arg == null ? p.type.isNullable : arg.typeof.fits(p.type)) continue
+      if (arg == null && p.type.toNonNullable == Obj#) return argErrMake(cx, callLoc, "$name arg '$p.name' must not be null")
       return argErrMake(cx, callLoc, argMsg(name, p.name, p.type.toNonNullable.name, arg))
     }
     return null
@@ -169,21 +172,13 @@ const class FantomFn : TopFn
   ** Standard message for an arg that does not fit what a func expects
   @NoDoc static Str argMsg(Str func, Str param, Str expect, Obj? arg)
   {
-    "$func arg '$param' must be $expect, not " + argTypeName(arg)
+    "$func arg '$param' must be $expect, not " + Etc.kindName(arg)
   }
 
   ** Standard message for a callback that returns the wrong type
   @NoDoc static Str fnReturnMsg(Str func, Str expect, Obj? val)
   {
-    "$func fn must return $expect, not " + argTypeName(val)
-  }
-
-  ** Axon kind name of an arg for errors
-  @NoDoc static Str argTypeName(Obj? arg)
-  {
-    if (arg == null) return "null"
-    if (arg is Spec) return "Spec"
-    return Kind.fromVal(arg, false)?.name ?: arg.typeof.name
+    "$func fn must return $expect, not " + Etc.kindName(val)
   }
 
   override Obj? doCall(AxonContext cx, Obj?[] args)

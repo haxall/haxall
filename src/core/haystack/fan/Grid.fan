@@ -932,7 +932,7 @@ const mixin Grid
   {
     if (c is Str) return col(c, checked)
     if (c is Col) return col(((Col)c).name, checked)
-    throw ArgErr("Expected Col or Str col name, not '$c.typeof'")
+    throw ArgErr("Expected Col or Str col name, not " + Etc.kindName(c))
   }
 
 //////////////////////////////////////////////////////////////////////////

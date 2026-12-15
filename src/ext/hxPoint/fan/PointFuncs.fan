@@ -364,7 +364,7 @@ const class PointFuncs
     // function
     if (match is Callable)
     {
-      return (((Callable)match).call(curContext, [val]))
+      return AxonFuncs.toBool("matchPointVal", ((Callable)match).call(curContext, [val]))
     }
 
     return false

@@ -101,7 +101,7 @@ const class MatrixGrid : Grid
     col := null
     if (i != null) col = cols.getSafe(i)
     if (col != null) return col
-    if (checked) throw UnknownNameErr(name)
+    if (checked) throw UnknownNameErr("Col not found: $name")
     return null
   }
   override Void each(|Row,Int| f) { rows.each(f) }

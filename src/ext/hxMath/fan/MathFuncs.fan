@@ -75,7 +75,7 @@ const class MathFuncs
   {
     r := range == null ?
          -2251799813685248..2251799813685248 :
-         (range as ObjRange ?: throw ArgErr(FantomFn.argMsg("random", "range", "Range", range))).toIntRange
+         (range as ObjRange ?: throw AxonFuncs.argTypeErr("random", "range", "Range", range)).toIntRange
     return Number.makeInt(r.random)
   }
 
@@ -520,7 +520,7 @@ const class MathFuncs
       matrix := Math.matrix(nrows, ncols).fill(init)
       return MatrixGrid(Etc.dict0, matrix)
     }
-    throw Err("Unsupported toMatrix type: $obj.typeof")
+    throw AxonFuncs.argTypeErr("toMatrix", "obj", "Grid or Dict", obj)
   }
 
   ** Transpose the given matrix which is any value accepted by [toMatrix()].

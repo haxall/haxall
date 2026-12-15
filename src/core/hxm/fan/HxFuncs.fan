@@ -110,7 +110,7 @@ const class HxFuncs
   {
     cx := curContext
     filter := filterExpr.evalToFilter(cx)
-    tag := AxonFuncsUtil.evalArg(cx, tagName, Str#, "tagName arg")
+    tag := AxonFuncsUtil.evalArg(cx, tagName, Str#, "tagName")
     vals := HxUtil.readAllTagVals(cx.db, filter, tag)
     return Etc.makeListGrid(null, "val", null, vals)
   }
@@ -423,8 +423,8 @@ const class HxFuncs
   ** Lib names arg as Str or Str[]
   private static Str[] toLibNames(Str func, Obj names)
   {
-    list := names as Obj?[] ?: throw ArgErr(FantomFn.argMsg(func, "names", "Str or Str[]", names))
-    list.each |n| { if (n isnot Str) throw ArgErr(FantomFn.argMsg(func, "names", "Str or Str[]", n)) }
+    list := names as Obj?[] ?: throw AxonFuncs.argTypeErr(func, "names", "Str or Str[]", names)
+    list.each |n| { if (n isnot Str) throw AxonFuncs.argTypeErr(func, "names", "Str or Str[]", n) }
     return list
   }
 
@@ -723,7 +723,7 @@ const class HxFuncs
     }
 
     // poll refresh or cov
-    watch := cx.rt.watch.get(watchId as Str ?: throw ArgErr(FantomFn.argMsg("watchPoll", "watchId", "Str or Grid", watchId)))
+    watch := cx.rt.watch.get(watchId as Str ?: throw AxonFuncs.argTypeErr("watchPoll", "watchId", "Str or Grid", watchId))
     recs := refresh ? watch.poll(Duration.defVal) : watch.poll
     return Etc.makeDictsGrid(["watchId":watchId], recs)
   }

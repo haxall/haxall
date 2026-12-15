@@ -927,7 +927,7 @@ const class AxonFuncs
   }
 
   ** Callback result that must be Bool
-  internal static Bool toBool(Str func, Obj? r) { r as Bool ?: throw fnReturnErr(func, "Bool", r) }
+  @NoDoc static Bool toBool(Str func, Obj? r) { r as Bool ?: throw fnReturnErr(func, "Bool", r) }
 
   private static Func toStrIterator(Callable fn)
   {
@@ -1284,10 +1284,17 @@ const class AxonFuncs
   ** See [hx.doc.haxall::AxonLang#get-and-trap-operators].
   @Api @Axon static Obj? _trap(Obj? val, Str name)
   {
-    if (val is Dict)  return ((Dict)val).trap(name, null)
+    if (val is Dict)  return ((Dict)val).get(name) ?: throw trapErr(name)
     if (val is Comp)  return ((Comp)val).trap(name, null)
-    if (val is Ref) return (AxonContext.cur.deref(val) ?: throw UnknownRecErr(val.toStr)).trap(name, null)
+    if (val is Ref) return (AxonContext.cur.deref(val) ?: throw UnknownRecErr(val.toStr)).get(name) ?: throw trapErr(name)
     throw argTypeErr("trap", "val", "Dict, Comp, or Ref", val)
+  }
+
+  ** Err for trap on dict missing the tag
+  private static UnknownNameErr trapErr(Str name)
+  {
+    if (name == "dis") return UnknownNameErr("Missing tag 'dis'; use x.dis() for display name")
+    return UnknownNameErr("Missing tag '$name'")
   }
 //////////////////////////////////////////////////////////////////////////
 // Grid
@@ -2008,7 +2015,7 @@ const class AxonFuncs
   {
     if (val is DateTime) return ((DateTime)val).time
     if (val is Number) return Time(((Number)val).toInt, minutes.toInt, secs.toInt)
-    throw ArgErr("Invalid val type: $val.typeof")
+    throw argTypeErr("time", "val", "DateTime or Number", val)
   }
 
   ** Convert a DateTime or Span to another timezone:
@@ -2019,7 +2026,7 @@ const class AxonFuncs
   {
     if (val is DateTime) return ((DateTime)val).toTimeZone(TimeZone.fromStr(tz))
     if (val is Span) return ((Span)val).toTimeZone(TimeZone.fromStr(tz))
-    throw ArgErr("Invalid val type: $val.typeof")
+    throw argTypeErr("toTimeZone", "val", "DateTime or Span", val)
   }
 
   ** Get the number of days in a given month.  The month parameter may be:
@@ -2040,7 +2047,7 @@ const class AxonFuncs
     if (month is Date) d = month
     else if (month is Number) d = Date(Date.today.year, Month.vals[((Number)month).toInt - 1], 1)
     else if (month == null) d = Date.today
-    else throw ArgErr("Invalid month arg: $month [$month.typeof]")
+    else throw argTypeErr("numDaysInMonth", "month", "Date or Number", month)
     return Number.makeInt(d.month.numDays(d.year), Number.day)
   }
 
@@ -2553,7 +2560,7 @@ const class AxonFuncs
   @Api @Axon static Obj? localeUse(Expr locale, Expr expr)
   {
     cx := AxonContext.cur
-    loc := AxonFuncsUtil.evalArg(cx, locale, Str#, "locale arg")
+    loc := AxonFuncsUtil.evalArg(cx, locale, Str#, "locale")
     result := null
     Locale(loc).use { result = expr.eval(cx) }
     return result
@@ -3147,7 +3154,7 @@ const class AxonFuncs
   **     reMatches(r"\d+", "123")    >>  true
   @Api @Axon static Bool reMatches(Obj regex, Str s)
   {
-    AxonContext.cur.toRegex(regex).matches(s)
+    AxonContext.cur.toRegex("reMatches", regex).matches(s)
   }
 
   ** Find the first match of regular expression in `s`
@@ -3160,7 +3167,7 @@ const class AxonFuncs
   **     reFind(r"\d+", "xyz")    >>  null
   @Api @Axon static Str? reFind(Obj regex, Str s)
   {
-    m := AxonContext.cur.toRegex(regex).matcher(s)
+    m := AxonContext.cur.toRegex("reFind", regex).matcher(s)
     if (!m.find) return null
     return m.group
   }
@@ -3176,7 +3183,7 @@ const class AxonFuncs
   **       >> [,]
   @Api @Axon static Str[] reFindAll(Obj regex, Str s)
   {
-    m   := AxonContext.cur.toRegex(regex).matcher(s)
+    m   := AxonContext.cur.toRegex("reFindAll", regex).matcher(s)
     acc := Str[,]
     while (m.find) acc.add(m.group)
     return acc
@@ -3195,7 +3202,7 @@ const class AxonFuncs
   **     reGroups(re, "AHU-7")  >> ["AHU-7", "AHU", "7"]
   @Api @Axon static Obj? reGroups(Obj regex, Str s)
   {
-    m := AxonContext.cur.toRegex(regex).matcher(s)
+    m := AxonContext.cur.toRegex("reGroups", regex).matcher(s)
     if (!m.find) return null
     groups := [,]
     for (i:=0; i<=m.groupCount; ++i) groups.add(m.group(i))
@@ -3509,10 +3516,10 @@ const class AxonFuncs
 //////////////////////////////////////////////////////////////////////////
 
   ** ArgErr for an arg that does not fit
-  internal static ArgErr argTypeErr(Str func, Str param, Str expect, Obj? val) { ArgErr(FantomFn.argMsg(func, param, expect, val)) }
+  @NoDoc static ArgErr argTypeErr(Str func, Str param, Str expect, Obj? val) { ArgErr(FantomFn.argMsg(func, param, expect, val)) }
 
   ** ArgErr for a callback result that does not fit
-  internal static ArgErr fnReturnErr(Str func, Str expect, Obj? val) { ArgErr(FantomFn.fnReturnMsg(func, expect, val)) }
+  @NoDoc static ArgErr fnReturnErr(Str func, Str expect, Obj? val) { ArgErr(FantomFn.fnReturnMsg(func, expect, val)) }
 
   private const static Unit unitYear  := Unit("year")
   private const static Unit unitMo    := Unit("mo")

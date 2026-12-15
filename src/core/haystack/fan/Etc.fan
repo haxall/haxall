@@ -47,10 +47,10 @@ const class Etc
     if (val is List)
     {
       tags := Str:Obj[:]
-      ((List)val).each |Str key| { tags[key] = Marker.val }
+      ((List)val).each |k| { tags[k as Str ?: throw ArgErr("Cannot create dict from List of " + kindName(k))] = Marker.val }
       return makeDict(tags)
     }
-    throw ArgErr("Cannot create dict from $val.typeof")
+    throw ArgErr("Cannot create dict from " + kindName(val))
   }
 
   private static Dict mapToDict(Str:Obj? map)
@@ -1678,7 +1678,7 @@ const class Etc
     if (val is Ref) return val
     if (val is Dict) return ((Dict)val).id
     if (val is Grid) return ((Grid)val).first?.id ?: throw CoerceErr("Grid is empty")
-    throw CoerceErr("Cannot coerce to id: ${val?.typeof}")
+    throw CoerceErr("Cannot coerce to id: " + kindName(val))
   }
 
   **
@@ -1716,7 +1716,7 @@ const class Etc
       }
       return ids
     }
-    throw CoerceErr("Cannot convert to ids: ${val?.typeof}")
+    throw CoerceErr("Cannot coerce to ids: " + kindName(val))
   }
 
   **
@@ -1732,7 +1732,7 @@ const class Etc
     if (val is Grid) return ((Grid)val).first ?: throw CoerceErr("Grid is empty")
     if (val is List) return toRec(((List)val).first ?: throw CoerceErr("List is empty"))
     if (val is Ref)  return refToRec(val, cx)
-    throw CoerceErr("Cannot coerce toRec: ${val?.typeof}")
+    throw CoerceErr("Cannot coerce to rec: " + kindName(val))
   }
 
   **
@@ -1766,10 +1766,10 @@ const class Etc
       if (list.of.fits(Dict#)) return list
       if (list.all |x| { x is Dict }) return Dict[,].addAll(list)
       if (list.all |x| { x is Ref }) return refsToRecs(list, cx)
-      throw CoerceErr("Cannot convert toRecs: List of ${list.first?.typeof}")
+      throw CoerceErr("Cannot coerce to recs: List of " + kindName(list.first))
     }
 
-    throw CoerceErr("Cannot coerce toRecs: ${val?.typeof}")
+    throw CoerceErr("Cannot coerce to recs: " + kindName(val))
   }
 
   ** Coerce a ref to a rec dict
@@ -1910,7 +1910,7 @@ const class Etc
       year := ((Number)val).toInt
       if (1900 < year && year < 2100) return DateSpan.makeYear(year)
     }
-    throw CoerceErr("Cannot coerce toDateSpan: $val [${val?.typeof}]")
+    throw CoerceErr("Cannot coerce to DateSpan: " + kindName(val))
   }
 
   **
@@ -1969,6 +1969,14 @@ const class Etc
 //////////////////////////////////////////////////////////////////////////
 // Debug
 //////////////////////////////////////////////////////////////////////////
+
+  ** Kind name of a value for errors: "null", "Spec", or kind or type name
+  @NoDoc static Str kindName(Obj? val)
+  {
+    if (val == null) return "null"
+    if (val is Spec) return "Spec"
+    return Kind.fromVal(val, false)?.name ?: val.typeof.name
+  }
 
   ** Nullable Duration or Int ticks to debug string:
   **   - null or zero: "never"

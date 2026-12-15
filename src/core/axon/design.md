@@ -250,6 +250,13 @@ an acc says to use `fold`.  The Fantom signature is the contract, so
 never make a param nullable just to throw a nicer error.
 
 What the params cannot say is checked in the func: an `Obj` param
-dispatched by type ends in `argErr`, and a callback result is checked
-with `as` (`toBool`, `toFold`) instead of a cast.  These use the same
-wording from `FantomFn.argMsg` and `FantomFn.fnReturnMsg`.
+dispatched by type ends in `AxonFuncs.argTypeErr`, and a callback
+result is checked with `as` (`toBool`, `toFold`) instead of a cast.
+Lazy args use `AxonFuncsUtil.evalArg`.  All use the one wording from
+`FantomFn.argMsg` and `FantomFn.fnReturnMsg`, with kind names from
+`Etc.kindName`.  An `ArgErr` that starts with the func name passes
+through `FantomFn` as is, with no "Func failed" header; any other err
+gets the header with the sig and args.
+
+`->` on a dict without the tag says "Missing tag"; for `dis` it hints
+`x.dis()`.

@@ -20,7 +20,7 @@ const class AxonFuncsUtil
   static Bool evalArgChecked(AxonContext cx, Expr x) 
   { 
     val := x.eval(cx)
-    return val as Bool ?: throw evalArgErr(cx, x, Bool#, "checked arg", val)
+    return val as Bool ?: throw evalArgErr(cx, x, "checked", Bool#, val)
   }
 
   ** Eval opts arg; null expr or value is empty dict
@@ -28,20 +28,20 @@ const class AxonFuncsUtil
   {
     val := x?.eval(cx)
     if (val == null) return Etc.dict0
-    return val as Dict ?: throw evalArgErr(cx, x, Dict#, "opts arg", val)
+    return val as Dict ?: throw evalArgErr(cx, x, "opts", Dict#, val)
   }
 
-  ** Eval arg and check it fits type; name is used in the error
-  static Obj? evalArg(AxonContext cx, Expr x, Type type, Str name)
+  ** Eval arg and check it fits type; param is used in the error
+  static Obj? evalArg(AxonContext cx, Expr x, Type type, Str param)
   {
     val := x.eval(cx)
     if (val == null ? type.isNullable : val.typeof.fits(type)) return val
-    throw evalArgErr(cx, x, type, name, val)
+    throw evalArgErr(cx, x, param, type, val)
   }
   
-  private static Err evalArgErr(AxonContext cx, Expr x, Type type, Str name, Obj? val)
+  private static Err evalArgErr(AxonContext cx, Expr x, Str param, Type type, Obj? val)
   {
-    x.err("Expected $type.name for $name: " + Expr.summary(val), cx)
+    x.err(FantomFn.argMsg(cx.curFunc?.name ?: "?", param, type.toNonNullable.name, val), cx)
   }
 
   static Obj? sort(Obj val, Obj? sorter, Bool ascending)
@@ -177,7 +177,7 @@ const class AxonFuncsUtil
       return cx.findTop(name)
     }
     */
-    throw ArgErr("Invalid func name argument [$x.typeof]")
+    throw AxonFuncs.argTypeErr("func", "name", "Str or Func", x)
   }
 
   ** We create appropiate meta for TopFn when we parse as thunk

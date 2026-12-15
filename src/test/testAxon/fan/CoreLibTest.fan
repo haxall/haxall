@@ -1834,7 +1834,8 @@ class CoreLibTest : HaystackTest
     verifyArgErr("[1, 2].map(trim)",  "trim arg 'val' must be Str, not Number")
     verifyArgErr("refDis(\"x\")",     "refDis arg 'ref' must be Ref, not Str")
     verifyArgErr("names({a}.toGrid)", "names arg 'dict' must be Dict, not Grid")
-    verifyArgErr("date(null)",        "date arg 'val' must be Obj, not null")
+    verifyArgErr("date(null)",        "date arg 'val' must be DateTime or Number, not null")
+    verifyArgErr("isWeekend(null)",   "isWeekend arg 't' must not be null")
 
     verifyArgErr("\"abc\"[null..1]", "Cannot convert to int range: null..1", CastErr#)
 
@@ -1879,6 +1880,31 @@ class CoreLibTest : HaystackTest
 
     // grid unique
     verifyArgErr("[{a:1}].toGrid.unique", "unique key required for grid")
+
+    // more arg types
+    verifyArgErr("reMatches(3, \"a\")",  "reMatches arg 'regex' must be Str, not Number")
+    verifyArgErr("time(\"x\")",          "time arg 'val' must be DateTime or Number, not Str")
+    verifyArgErr("toTimeZone(3, \"UTC\")", "toTimeZone arg 'val' must be DateTime or Span, not Number")
+    verifyArgErr("numDaysInMonth(\"x\")", "numDaysInMonth arg 'month' must be Date or Number, not Str")
+    verifyArgErr("func(3)",              "func arg 'name' must be Str or Func, not Number")
+
+    // func's own ArgErr has no header
+    verifyEq(evalErr("size(3)").msg, "size arg 'val' must be List, Grid, or Str, not Number")
+
+    // missing tag and col
+    verifyArgErr("{a:1}->b",              "Missing tag 'b'", UnknownNameErr#)
+    verifyArgErr("{a:1}->dis",            "Missing tag 'dis'; use x.dis() for display name", UnknownNameErr#)
+    verifyArgErr("[{a:1}].toGrid.col(\"b\")", "Col not found: b", UnknownNameErr#)
+
+    // coerce and parse
+    verifyArgErr("toDateSpan(true)", "Cannot coerce to DateSpan: Bool", CoerceErr#)
+    verifyArgErr("numDays(\"s\")",   "Invalid Span: 's'", ParseErr#)
+  }
+
+  EvalErr evalErr(Str axon)
+  {
+    try { eval(axon) } catch (EvalErr e) { return e }
+    throw Err("EvalErr not thrown: $axon")
   }
 
   Void verifyArgErr(Str axon, Str msg, Type type := ArgErr#)

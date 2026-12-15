@@ -388,7 +388,7 @@ internal const class GbGrid : Grid
   {
     col := colsByName[name]
     if (col != null || !checked) return col
-    throw UnknownNameErr(name)
+    throw UnknownNameErr("Col not found: $name")
   }
 
   override Void each(|Row,Int| f) { rows.each(f) }

@@ -260,6 +260,11 @@ class EtcTest : HaystackTest
     d = Etc.makeDict(["a":n(1), "x":null, "b":n(2)])
     verifyDictEq(Etc.dictRemoveNulls(d), ["a":n(1), "b":n(2)])
 
+    // makeDict errs use kind names
+    verifyDictEq(Etc.makeDict(["a", "b"]), ["a":m, "b":m])
+    verifyErrMsg(ArgErr#, "Cannot create dict from List of Number") { Etc.makeDict([n(1)]) }
+    verifyErrMsg(ArgErr#, "Cannot create dict from Str") { Etc.makeDict("x") }
+
     d = Etc.dictSet(d, "c", n(3))
     verifySame(Etc.dictRemoveAll(d, Str[,]), d)
     verifySame(Etc.dictRemoveAll(d, Str["foo"]), d)
