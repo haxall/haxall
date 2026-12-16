@@ -23,10 +23,10 @@
   // Examples:
   //
   //     // write text file in UTF-16BE
-  //     ioWriteStr(str, ioCharset(`io/foo.txt`, "UTF-16BE"))
+  //     ioWriteStr(str, ioCharset(`io/file.txt`, "UTF-16BE"))
   //
   //     // read CSV file in ISO-8859-1
-  //     ioCharset(`io/foo.csv`, "ISO-8859-1").ioReadCsv
+  //     ioCharset(`io/data.csv`, "ISO-8859-1").ioReadCsv
   ioCharset: Func <admin> { handle: Obj?, charset: Str, returns: Obj? }
 
   // Convert a handle to append mode.  Writes will append to the end
@@ -374,7 +374,7 @@
   // Example:
   //
   //     // read CSV file from within a zip
-  //     ioZipEntry(`io/batch.zip`, `/zone-temp.csv`).ioReadCsv
+  //     ioZipEntry(`io/batch.zip`, `/data.csv`).ioReadCsv
   ioZipEntry: Func <admin> { handle: Obj?, path: Uri, returns: Obj? }
 
   // Wrap an I/O handle to GZIP compress/uncompress.
@@ -463,10 +463,10 @@
   // Examples:
   //
   //     // skip leading 4 lines in a CSV file
-  //     ioSkip(`io/foo.csv`, {lines:4}).ioReadCsv
+  //     ioSkip(`io/data.csv`, {lines:4}).ioReadCsv
   //
   //     // skip byte order mark
-  //     ioSkip(`io/foo.csv`, {bom}).ioReadCsv
+  //     ioSkip(`io/data.csv`, {bom}).ioReadCsv
   ioSkip: Func <admin> { handle: Obj?, opts: Dict, returns: Obj? }
 
   // Render data to a PDF file.  The grid meta "view" tag determines
@@ -523,7 +523,9 @@
   // looked up by the folllowing case sensitive key (raises exception
   // if not found):
   //
-  //     <scheme>://<host>[:<port>]/ <header-name>
+  // ```
+  // <scheme>://<host>[:<port>]/ <header-name>
+  // ```
   //
   // The `body` parameter is any value accepted as an
   // [I/O handle](doc#io-handles) (Str, Buf, Uri, etc).  If non-null, it is

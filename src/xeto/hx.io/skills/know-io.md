@@ -33,8 +33,8 @@ ioZipEntry(`io/batch.zip`, `/a.csv`)  // one entry inside a zip
 ```axon
 ioReadStr(`io/file.txt`)              // whole file (newlines → \n)
 ioWriteStr("hello", `io/file.txt`)
-ioStreamLines(`io/big.txt`).limit(100).collect
-ioEachLine(`io/f.txt`, (line, num) => process(line))
+ioStreamLines(`io/file.txt`).limit(100).collect
+ioEachLine(`io/file.txt`, (line, num) => echo(line))
 ```
 
 # CSV
@@ -43,8 +43,8 @@ ioEachLine(`io/f.txt`, (line, num) => process(line))
 ioReadCsv(`io/data.csv`)                    // grid
 ioReadCsv(`io/data.csv`, {delimiter:"|"})
 ioReadCsv(`io/data.csv`, {noHeader})        // cols named v0, v1...
-ioStreamCsv(`io/big.csv`)                   // stream of dicts
-ioEachCsv(`io/big.csv`, (cells, num) => echo(cells))  // raw Str[] cells
+ioStreamCsv(`io/data.csv`)                  // stream of dicts
+ioEachCsv(`io/data.csv`, null, (cells, num) => echo(cells))  // raw Str[] cells
 grid.ioWriteCsv(`io/out.csv`, {stripUnits, newline:"\r\n"})
 ```
 
@@ -74,9 +74,12 @@ a diff.
 Full type fidelity; use for haystack-to-haystack exchange:
 
 ```axon
-ioReadZinc(`io/data.zinc`)  /  grid.ioWriteZinc(`io/out.zinc`)
-ioReadTrio(`io/recs.trio`)  /  recs.ioWriteTrio(`io/out.trio`, {noSort})
-ioReadXeto(`io/data.xeto`)  /  val.ioWriteXeto(`io/out.xeto`)
+ioReadZinc(`io/data.zinc`)
+grid.ioWriteZinc(`io/out.zinc`)
+ioReadTrio(`io/recs.trio`)
+recs.ioWriteTrio(`io/out.trio`, {noSort})
+ioReadXeto(`io/data.xeto`)
+val.ioWriteXeto(`io/out.xeto`)
 ```
 
 # JSON
@@ -87,7 +90,7 @@ ioReadJson("""{"a":1, "b":[true]}""")  // parse a JSON Str
 ioReadHayson(`io/recs.json`)           // Hayson only (Haystack 4)
 ioReadJson(handle, {v3})               // Haystack 3 decoding
 ioReadJson(handle, {safeNames})        // "a.b" key → "a_b" (lossy!)
-ioReadJsonGrid(handle)                 // haystack grid JSON
+ioReadJsonGrid(`io/grid.json`)         // haystack grid JSON
 val.ioWriteJson(`io/out.json`)
 val.ioWriteJson(handle, {noEscapeUnicode})
 ```
@@ -135,11 +138,11 @@ are not valid tag names, so the Dict can't be used directly in a grid.
 
 ```axon
 ioDir(`io/`)                     // grid: uri, name, dir, size, mod
-ioInfo(`io/file.csv`)            // one file's metadata
+ioInfo(`io/data.csv`)            // one file's metadata
 ioCreate(`io/newdir/`)           // dirs end with /
 ioDelete(`io/old.csv`)           // recursive, no error if missing
-ioCopy(`io/a.csv`, `io/b.csv`, {overwrite})
-ioMove(`io/a.csv`, `io/b.csv`)
+ioCopy(`io/data.csv`, `io/copy.csv`, {overwrite})
+ioMove(`io/copy.csv`, `io/moved.csv`)  // error if the target exists
 ioZipDir(`io/batch.zip`)         // list entries
 ioZipDir(`io/batch.zip`).each(e => ioZipEntry(`io/batch.zip`, e->path).ioReadCsv)
 ```
