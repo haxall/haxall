@@ -18,7 +18,7 @@
   // Examples:
   //
   //      help()        // print summary
-  //      help(using)   // print help for the using function
+  //      help(quit)    // print help for the quit function
   help: Func { func: Obj?, returns: Obj? }
 
   // Print help summary of every function

@@ -450,9 +450,9 @@
   //
   // Examples:
   //
-  //     [1, 1, 2, 2].unique                 >> [1, 2]
-  //     grid.unique("geoState")             >> unique states
-  //     grid.unique(["geoCity", geoState"]) >> city,state combos
+  //     [1, 1, 2, 2].unique                  >> [1, 2]
+  //     grid.unique("geoState")              // unique states
+  //     grid.unique(["geoCity", "geoState"]) // city,state combos
   unique: Func { val: Obj, key: Obj?, returns: Obj? }
 
   // Flatten a list to a single level.  If given a list of
@@ -529,9 +529,9 @@
   //
   // Examples:
   //
-  //     [1, 2, 3, 4].fold(max)  // fold list into its max value
-  //     [1, 2, 3, 4].fold(avg)  // fold list into its average value
-  //     [1, 2, na(), 3].fold(sum) // => na()
+  //     [1, 2, 3, 4].fold(max)     // fold list into its max value
+  //     [1, 2, 3, 4].fold(avg)     // fold list into its average value
+  //     [1, 2, na(), 3].fold(sum)  >>  na()
   //
   // Example of writing your own custom fold function that
   // used start/end values and has support for na():
@@ -565,24 +565,24 @@
   //
   // Example:
   //
-  //     // consider grid 'g' with the following structure:
-  //     a    b    c
-  //     ---  ---  ---
-  //     1    10   100
-  //     2    20   200
+  //     // grid with cols a, b, c
+  //     g: [{a:1, b:10, c:100}, {a:2, b:20, c:200}].toGrid
   //
   //     // foldCols, add b and c together to create new bc column
   //     g.foldCols(["b", "c"], "bc", sum)
   //
-  //     // yields this grid:
-  //     a    bc
-  //     ---  ---
-  //     1    110
-  //     2    220
-  //
   //     // we could also replace list of col names with a function
   //     colSel: col => col.name == "b" or col.name == "c"
   //     g.foldCols(colSel, "bc", sum)
+  //
+  // Both yield this grid:
+  //
+  // ```
+  // a    bc
+  // ---  ---
+  // 1    110
+  // 2    220
+  // ```
   foldCols: Func { grid: Grid, colSelector: Obj, newColName: Str, fn: Func, returns: Grid }
 
   // The fold start marker value
@@ -679,7 +679,7 @@
   //
   // The trap function maybe be accessed using the `->` shortcut operator:
   //
-  //      dict->foo  >>>  dict.trap("foo")
+  //      dict->foo  >>  dict.trap("foo")
   //
   // See [hx.doc.haxall::AxonLang#get-and-trap-operators].
   trap: Func { val: Obj?, name: Str, returns: Obj? }
@@ -855,7 +855,7 @@
   //
   // Example:
   //
-  //     readAll(equip).first.rowToList
+  //     readAll(site).first.rowToList
   rowToList: Func { row: Obj, returns: List }
 
   // Get a column as a list of the cell values ordered by row.
@@ -959,9 +959,9 @@
   //
   // Examples:
   //
-  //     ts.occurred(thisWeek)
-  //     ts.occurred(pastMonth())
-  //     ts.occurred(2010-01-01..2010-01-15)
+  //     now().occurred(thisWeek)                     >>  true
+  //     today().occurred(pastMonth())                >>  true
+  //     2010-01-20.occurred(2010-01-01..2010-01-15)  >>  false
   occurred: Func { ts: Obj?, range: Obj?, returns: Obj? }
 
   // Start value of a DateSpan, Span or a range.
@@ -1034,11 +1034,11 @@
   //
   // Examples:
   //
-  //     toDateSpan(2010-07-01..2010-07-03)  >>  01-Jul-2010..03-Jul-2010
-  //     toDateSpan(2010-07-01..60day)       >>  01-Jul-2010..29-Aug-2010
-  //     toDateSpan(2010-07)                 >>  01-Jul-2010..31-Jul-2010
-  //     toDateSpan(2010)                    >>  01-Jan-2010..31-Dec-2010
-  //     toDateSpan(pastWeek) // on 9 Aug    >>  02-Aug-2010..09-Aug-2010
+  //     toDateSpan(2010-07-01..2010-07-03)  // 01-Jul-2010..03-Jul-2010
+  //     toDateSpan(2010-07-01..60day)       // 01-Jul-2010..29-Aug-2010
+  //     toDateSpan(2010-07)                 // 01-Jul-2010..31-Jul-2010
+  //     toDateSpan(2010)                    // 01-Jan-2010..31-Dec-2010
+  //     toDateSpan(pastWeek)                // on 9 Aug: 02-Aug-2010..09-Aug-2010
   toDateSpan: Func { x: Obj?, returns: Obj }
 
   // Convert the following objects into a [fan.haystack::Span]:
@@ -1067,9 +1067,9 @@
   // Example:
   //
   //     f: day => echo(day)
-  //     eachDay(2010-07-01..2010-07-03, f) >> iterate Jul 1st, 2nd, 3rd
-  //     eachDay(2010-07, f)                >> iterate each day of July 2010
-  //     eachDay(pastWeek, f)               >> iterate last 7 days
+  //     eachDay(2010-07-01..2010-07-03, f)  // iterate Jul 1st, 2nd, 3rd
+  //     eachDay(2010-07, f)                 // iterate each day of July 2010
+  //     eachDay(pastWeek, f)                // iterate last 7 days
   eachDay: Func { dates: Obj, fn: Func, returns: Obj? }
 
   // Iterate the months of a span.  The `dates` argument may be any object
@@ -1081,7 +1081,8 @@
   //     // iterate each month in 2010, and echo data range
   //     eachMonth(2010) d => echo(d)
   //
-  //     // call f once for current method
+  //     // call f once for current month
+  //     f: d => echo(d)
   //     eachMonth(today(), f)
   eachMonth: Func { dates: Obj, fn: Func, returns: Obj? }
 
@@ -1153,11 +1154,11 @@
   //
   // Examples:
   //
-  //     numDaysInMonth()            >>>  days in current month
-  //     numDaysInMonth(1)           >>>  31day (days in January)
-  //     numDaysInMonth(6)           >>>  30day (days in June)
-  //     numDaysInMonth(2)           >>>  28day or 29day (days for Feb this year)
-  //     numDaysInMonth(2012-02-13)  >>>  29day (days in Feb for leap year)
+  //     numDaysInMonth()            // days in current month
+  //     numDaysInMonth(1)           >>  31day  // days in January
+  //     numDaysInMonth(6)           >>  30day  // days in June
+  //     numDaysInMonth(2)           // 28day or 29day (days for Feb this year)
+  //     numDaysInMonth(2012-02-13)  >>  29day  // days in Feb for leap year
   numDaysInMonth: Func { month: Obj?, returns: Number }
 
   // Return if a year is a leap year. Year must be four digit Number such as 2020.
@@ -1210,7 +1211,7 @@
   //      isMetric({geoCountry:"FR"})  >>  true
   //      isMetric(75°F)               >>  false
   //      isMetric({unit:"Δ°C"})       >>  true
-  //      isMetric()                   >>  fallback to server locale
+  //      isMetric()                   // fallback to server locale
   isMetric: Func { val: Obj?, returns: Bool }
 
   // Given a number return its unit string or null.
@@ -1359,15 +1360,15 @@
   //
   // Examples:
   //
-  //     fits("hi", Str)                                   >>  true
-  //     fits("hi", Dict)                                  >>  false
-  //     fits({}, Dict)                                    >>  true
-  //     fits({equip}, Equip)                              >>  false
-  //     fits(Str, Spec)                                   >>  true
-  //     fits({spec:@ph::Ahu}, Equip)                      >>  true
-  //     fits({spec:@ph.points::DuctFanRunCmd, discharge},
-  //          DischargeFanRunCmd)                          >>  true
-  //     fits(rec, specx(MySugar))                         >> include mixins
+  //     fits("hi", Str)                >>  true
+  //     fits("hi", Dict)               >>  false
+  //     fits({}, Dict)                 >>  true
+  //     fits({equip}, Equip)           >>  false
+  //     fits(Str, Spec)                >>  true
+  //     fits({spec:@ph::Ahu}, Equip)   >>  true
+  //     pt: {spec:@ph.points::DuctFanRunCmd, discharge}
+  //     fits(pt, DischargeFanRunCmd)   >>  true
+  //     fits(rec, specx(Site))         // include mixins
   fits: Func { val: Obj?, spec: Spec, returns: Bool }
 
   // Use [fits()]
@@ -1441,8 +1442,8 @@
   //
   // Example:
   //
-  //     6.toRadix(2) => "110"
-  //     255.toRadix(16, 4) => "00ff"
+  //     6.toRadix(2)        >>  "110"
+  //     255.toRadix(16, 4)  >>  "00ff"
   toRadix: Func { val: Number, radix: Number, width: Number?, returns: Obj? }
 
   // Convert an obj to its string representation
@@ -1514,12 +1515,13 @@
   //
   // Examples:
   //
-  //      123.456kW.format                 >>  123kW
-  //      123.456kW.format("#.0")          >>  123.5kW
-  //      today().format("D-MMM-YYYY")     >>  8-Feb-2023
-  //      today().format("DDD MMMM YYYY")  >>  8th February 2023
-  //      now().format("D-MMM hh:mm")      >>  08-Feb 14:50
-  //      now().format("DD/MM/YY k:mmaa")  >>  08/02/23 2:50pm
+  //      123.456kW.format                        >>  "123kW"
+  //      123.456kW.format("#.0")                 >>  "123.5kW"
+  //      2023-02-08.format("D-MMM-YYYY")         >>  "8-Feb-2023"
+  //      2023-02-08.format("DDD MMMM YYYY")      >>  "8th February 2023"
+  //      2023-02-08.format                       >>  "8-Feb-2023"
+  //      14:50.format("k:mmaa")                  >>  "2:50pm"
+  //      now().format("DD/MM/YY hh:mm")          // 08/02/23 14:50
   format: Func { val: Obj?, pattern: Str?, returns: Str }
 
   // Parse a Str into a Bool, legal formats are "true" or "false.  If invalid
@@ -1606,40 +1608,42 @@
   // DateTime and checked is false then return null, otherwise throw ParseErr.
   // See [fan.sys::DateTime.toLocale] for pattern:
   //
-  //     YY     Two digit year             07
-  //     YYYY   Four digit year            2007
-  //     M      One/two digit month        6, 11
-  //     MM     Two digit month            06, 11
-  //     MMM    Three letter abbr month    Jun, Nov
-  //     MMMM   Full month                 June, November
-  //     D      One/two digit day          5, 28
-  //     DD     Two digit day              05, 28
-  //     DDD    Day with suffix            1st, 2nd, 3rd, 24th
-  //     WWW    Three letter abbr weekday  Tue
-  //     WWWW   Full weekday               Tuesday
-  //     V      One/two digit week of year 1,52
-  //     VV     Two digit week of year     01,52
-  //     VVV    Week of year with suffix   1st,52nd
-  //     h      One digit 24 hour (0-23)   3, 22
-  //     hh     Two digit 24 hour (0-23)   03, 22
-  //     k      One digit 12 hour (1-12)   3, 11
-  //     kk     Two digit 12 hour (1-12)   03, 11
-  //     m      One digit minutes (0-59)   4, 45
-  //     mm     Two digit minutes (0-59)   04, 45
-  //     s      One digit seconds (0-59)   4, 45
-  //     ss     Two digit seconds (0-59)   04, 45
-  //     SS     Optional seconds (only if non-zero)
-  //     f*     Fractional secs trailing zeros
-  //     F*     Fractional secs no trailing zeros
-  //     a      Lower case a/p for am/pm   a, p
-  //     aa     Lower case am/pm           am, pm
-  //     A      Upper case A/P for am/pm   A, P
-  //     AA     Upper case AM/PM           AM, PM
-  //     z      Time zone offset           Z, +03:00 (ISO 8601, XML Schema)
-  //     zzz    Time zone abbr             EST, EDT
-  //     zzzz   Time zone name             New_York
-  //     'xyz'  Literal characters
-  //     ''     Single quote literal
+  // ```
+  // YY     Two digit year             07
+  // YYYY   Four digit year            2007
+  // M      One/two digit month        6, 11
+  // MM     Two digit month            06, 11
+  // MMM    Three letter abbr month    Jun, Nov
+  // MMMM   Full month                 June, November
+  // D      One/two digit day          5, 28
+  // DD     Two digit day              05, 28
+  // DDD    Day with suffix            1st, 2nd, 3rd, 24th
+  // WWW    Three letter abbr weekday  Tue
+  // WWWW   Full weekday               Tuesday
+  // V      One/two digit week of year 1,52
+  // VV     Two digit week of year     01,52
+  // VVV    Week of year with suffix   1st,52nd
+  // h      One digit 24 hour (0-23)   3, 22
+  // hh     Two digit 24 hour (0-23)   03, 22
+  // k      One digit 12 hour (1-12)   3, 11
+  // kk     Two digit 12 hour (1-12)   03, 11
+  // m      One digit minutes (0-59)   4, 45
+  // mm     Two digit minutes (0-59)   04, 45
+  // s      One digit seconds (0-59)   4, 45
+  // ss     Two digit seconds (0-59)   04, 45
+  // SS     Optional seconds (only if non-zero)
+  // f*     Fractional secs trailing zeros
+  // F*     Fractional secs no trailing zeros
+  // a      Lower case a/p for am/pm   a, p
+  // aa     Lower case am/pm           am, pm
+  // A      Upper case A/P for am/pm   A, P
+  // AA     Upper case AM/PM           AM, PM
+  // z      Time zone offset           Z, +03:00 (ISO 8601, XML Schema)
+  // zzz    Time zone abbr             EST, EDT
+  // zzzz   Time zone name             New_York
+  // 'xyz'  Literal characters
+  // ''     Single quote literal
+  // ```
   //
   // Examples:
   //
@@ -1703,7 +1707,7 @@
   // Examples:
   //
   //     // filter for dicts with 'equip' tag
-  //     list.findAll(filterToFunc(equip))
+  //     recs.findAll(filterToFunc(equip))
   //
   //     // filter rows with an 'area' tag over 10,000
   //     grid.findAll(filterToFunc(area > 10_000))
@@ -1806,9 +1810,9 @@
   //
   // Examples:
   //
-  //     isUpper("a".get(0))  >>  true
-  //     isUpper("A".get(0))  >>  false
-  //     isUpper("5".get(0))  >>  false
+  //     isLower("a".get(0))  >>  true
+  //     isLower("A".get(0))  >>  false
+  //     isLower("5".get(0))  >>  false
   isLower: Func { num: Number, returns: Bool }
 
   // Is number a digit in the specified radix.  A decimal radix of
@@ -1976,10 +1980,8 @@
   //
   // Examples:
   //
-  //     reFindAll(r"-?\d+\.?\d*", "foo, 123, bar, 456.78, -9, baz")
-  //       >> ["123", "456.78", "-9"]
-  //     reFindAll(r"\d+", "foo, bar, baz")
-  //       >> [,]
+  //     reFindAll(r"-?\d+\.?\d*", "foo, 123, bar, 456.78, -9")  >>  ["123", "456.78", "-9"]
+  //     reFindAll(r"\d+", "foo, bar, baz")                      >>  []
   reFindAll: Func { regex: Obj, s: Str, returns: List }
 
   // Return a list of the substrings captured by matching the given
@@ -2068,7 +2070,6 @@
   // Examples:
   //
   //      refProjName(@p:demo:r:xxx)   >>  "demo"
-  //      refProjName(@r:xxx)          >>  raises exception
   //      refProjName(@r:xxx, false)   >>  null
   refProjName: Func { ref: Ref, checked: Bool, returns: Str? }
 
@@ -2149,19 +2150,19 @@
   // Convert a scalar, list, or dict value to its Axon code representation.
   // Examples:
   //
-  //     toAxonCode(123)        =>   "123"
-  //     toAxonCode([1, 2, 3])  =>   "[1, 2, 3]"
-  //     toAxonCode({x:123})    =>   "{x:123}"
+  //     toAxonCode(123)        >>  "123"
+  //     toAxonCode([1, 2, 3])  >>  "[1, 2, 3]"
+  //     toAxonCode({x:123})    >>  "{x:123}"
   toAxonCode: Func { val: Obj?, returns: Obj? }
 
   // Parse Axon source code into an abstract syntax tree modeled as a
   // tree of dicts.  Each node has a `type` tag which specified the node type.
   // Common AST shapes:
   //
-  //      123    =>  {type:"literal", val:123}
-  //      a      =>  {type:"var", name:"a"}
-  //      not a  =>  {type:"not", operand:{type:"var", name:"a"}}
-  //      a + b  =>  {type:"add", lhs:{type:"var", name:"a"}, rhs:{type:"var", name:"b"}}
+  //      parseAst("123")    >>  {type:"literal", val:123}
+  //      parseAst("a")      >>  {type:"var", name:"a"}
+  //      parseAst("not a")  >>  {type:"not", operand:{type:"var", name:"a"}}
+  //      parseAst("a + b")  >>  {type:"add", lhs:{type:"var", name:"a"}, rhs:{type:"var", name:"b"}}
   //
   // NOTE: the keys and structure of the AST is subject to change over time.
   parseAst: Func { src: Str, returns: Dict }

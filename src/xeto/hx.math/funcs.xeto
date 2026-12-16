@@ -129,7 +129,9 @@
   // The RMSE function determines the RMSE between a sample set and
   // its mean using the n-degrees of freedom RMSE:
   //
-  //     RMBE = sqrt( Σ(xᵢ - median)² ) / (n - nDegrees)
+  // ```
+  // RMBE = sqrt( Σ(xᵢ - median)² ) / (n - nDegrees)
+  // ```
   //
   // Examples:
   //
@@ -141,7 +143,9 @@
   // The MBE function determines the MBE between a sample set and
   // its mean:
   //
-  //     MBE = Σ(xᵢ - median) / (n - nDegrees)
+  // ```
+  // MBE = Σ(xᵢ - median) / (n - nDegrees)
+  // ```
   //
   // Examples:
   //
@@ -151,7 +155,9 @@
 
   // Fold a series of numbers into the standard deviation of a *sample*:
   //
-  //     s = sqrt(Σ (xᵢ - mean)² / (n-1))
+  // ```
+  // s = sqrt(Σ (xᵢ - mean)² / (n-1))
+  // ```
   //
   // Example:
   //
@@ -183,49 +189,55 @@
   //
   // Usage:
   //
-  //     [1,2,3].fold(quantile(p, method))
+  // ```
+  // [1,2,3].fold(quantile(p, method))
+  // ```
   //
   // Examples:
   //
-  //     [10,10,10,25,100].fold(quantile(0.7 )) => 22 //default to linear
-  //     [10,10,10,25,100].fold(quantile(0.7, "nearest")) => 25
-  //     [10,10,10,25,100].fold(quantile(0.7, "lower")) => 10
-  //     [10,10,10,25,100].fold(quantile(0.7, "higher")) => 25
-  //     [10,10,10,25,100].fold(quantile(0.7, "linear")) => 22 //same as no arg
-  //     [10,10,10,25,100].fold(quantile(0.7, "midpoint")) => 17.5
+  //     [10,10,10,25,100].fold(quantile(0.7))              >>  22  // default to linear
+  //     [10,10,10,25,100].fold(quantile(0.7, "nearest"))   >>  25
+  //     [10,10,10,25,100].fold(quantile(0.7, "lower"))     >>  10
+  //     [10,10,10,25,100].fold(quantile(0.7, "higher"))    >>  25
+  //     [10,10,10,25,100].fold(quantile(0.7, "linear"))    >>  22  // same as no arg
+  //     [10,10,10,25,100].fold(quantile(0.7, "midpoint"))  >>  17.5
   //
   // Detailed Logic:
   //
-  //      p: percentile (decimal 0-1)
-  //      n: list size
-  //      rank: p * (n-1) // this is the index of the percentile in your list
-  //      // if rank is an integer, return list[rank]
-  //      // if rank is not an integer, interpolate via one of the above methods (illustrated below in examples)
+  // ```
+  // p: percentile (decimal 0-1)
+  // n: list size
+  // rank: p * (n-1) // this is the index of the percentile in your list
+  // // if rank is an integer, return list[rank]
+  // // if rank is not an integer, interpolate via one of the above methods (illustrated below in examples)
   //
-  //      [1,2,3,4,5].percentile(0.5) => 3 // rank=2 is an int so we can index[2] directly
+  // [1,2,3,4,5].percentile(0.5) => 3 // rank=2 is an int so we can index[2] directly
   //
-  //      [10,10,10, 25, 100].percentile(0.7, method)
-  //        rank = (0.7 * 4) => 2.8
+  // [10,10,10, 25, 100].percentile(0.7, method)
+  //   rank = (0.7 * 4) => 2.8
   //
-  //        //adjust rank based on method
-  //        nearest =  index[3]                // => 25
-  //        lower =    index[2]                // => 10
-  //        higher =   index[3]                // => 25
+  //   //adjust rank based on method
+  //   nearest =  index[3]                // => 25
+  //   lower =    index[2]                // => 10
+  //   higher =   index[3]                // => 25
   //
-  //        //or interpolate for these methods
+  //   //or interpolate for these methods
   //
-  //        //takes the 2 closest indices and calculates midpoint
-  //        midpoint = (25-10)/2 + 10          // => 17.5
+  //   //takes the 2 closest indices and calculates midpoint
+  //   midpoint = (25-10)/2 + 10          // => 17.5
   //
-  //        //takes the 2 closest indices and calculates weighted average
-  //        linear =   (0.2 * 10) + (0.8 * 25) // => 22
+  //   //takes the 2 closest indices and calculates weighted average
+  //   linear =   (0.2 * 10) + (0.8 * 25) // => 22
+  // ```
   quantile: Func { percent: Number, method: Str, returns: Obj? }
 
   quantileFold: Func <nodoc> { val: Obj?, acc: Obj?, perc: Number, method: Str, returns: Obj? }
 
   // Compute the z-score (standard score) for each number cell of a grid:
   //
-  //     z = (x - mean) / s
+  // ```
+  // z = (x - mean) / s
+  // ```
   //
   // Where the mean and *sample* standard deviation `s` are computed
   // independently for each column.  Also see [standardDeviation()].
@@ -242,9 +254,8 @@
   //
   // Example:
   //
+  //     // -0.447, -1.342, 0, 1.342, 0.447
   //     [{v0:4}, {v0:2}, {v0:5}, {v0:8}, {v0:6}].toGrid.zscore
-  //
-  //     >>> -0.447, -1.342, 0, 1.342, 0.447
   zscore: Func { grid: Grid, returns: Grid }
 
   // Compute a histogram which counts how many number cells of each
@@ -252,11 +263,13 @@
   // of the grid must have the same unit.  The result is a grid shaped
   // as follows:
   //
-  //      bucket   v0               v1
-  //      ------   --------------   --------------
-  //        a      count v0 in a    count v1 in a  ...
-  //        b      count v0 in b    count v1 in b  ...
-  //      ....
+  // ```
+  // bucket   v0               v1
+  // ------   --------------   --------------
+  //   a      count v0 in a    count v1 in a  ...
+  //   b      count v0 in b    count v1 in b  ...
+  // ....
+  // ```
   //
   // The buckets are equal width and are shared by every column; they
   // are computed from the min/max range of all the numbers in the
@@ -303,7 +316,9 @@
   //
   // The resulting linear equation is:
   //
-  //     yᵢ = mxᵢ + b
+  // ```
+  // yᵢ = mxᵢ + b
+  // ```
   //
   // The equation is returned as a dictionary with these keys:
   //   - `m`: slope of the best fit regression line
@@ -324,9 +339,7 @@
   //            {x:2, y:4},
   //            {x:4, y:4},
   //            {x:6, y:5}].toGrid
-  //      fitLinearRegression(data)
-  //
-  //      >>> {m:0.4915, b: 2.1525, r2: 0.7502}
+  //     fitLinearRegression(data)  // {m:0.4915, b:2.1525, r2:0.7502, ...}
   fitLinearRegression: Func { grid: Grid, opts: Dict?, returns: Dict }
 
   // Convert a general grid to an optimized matrix grid.  Matrixs are two
@@ -378,7 +391,9 @@
   //
   // The resulting linear equation for r X coordinates is:
   //
-  //     yᵢ = bias + b₁xᵢ₁ + b₂xᵢ₂ +...+ bᵣxᵢᵣ
+  // ```
+  // yᵢ = bias + b₁xᵢ₁ + b₂xᵢ₂ +...+ bᵣxᵢᵣ
+  // ```
   //
   // The equation is returned as a grid.  The grid meta:
   //   - `bias`: bias or zero coefficient which is independent of any of the x factors
@@ -416,11 +431,9 @@
   //
   // Examples:
   //
-  //     // input data (dates ignored)
-  //     ts,    v0
-  //     00:00, 10kW
-  //     00:15, 20kW
-  //     00:30, 20kW
+  //     grid: [{ts: dateTime(2024-01-01, 0:00), v0: 10kW},
+  //            {ts: dateTime(2024-01-01, 0:15), v0: 20kW},
+  //            {ts: dateTime(2024-01-01, 0:30), v0: 20kW}].toGrid
   //
   //     integral(grid)                  // null, 3.75kWh, 5kWh
   //     integral(grid, {cumulative})    // 0kWh, 3.75kWh, 8.75kWh
@@ -450,11 +463,9 @@
   //
   // Examples:
   //
-  //     // input data (dates ignored)
-  //     ts,    v0
-  //     00:00, 70°F
-  //     00:15, 72°F
-  //     00:30, 71°F
+  //     grid: [{ts: dateTime(2024-01-01, 0:00), v0: 70°F},
+  //            {ts: dateTime(2024-01-01, 0:15), v0: 72°F},
+  //            {ts: dateTime(2024-01-01, 0:30), v0: 71°F}].toGrid
   //
   //     derivative(grid)              // null, 8°F/h, -4°F/h
   //     derivative(grid, {per:1min})  // null, 0.1333°F/min, -0.0667°F/min

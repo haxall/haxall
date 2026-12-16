@@ -113,20 +113,20 @@ a top-level `@id`, or both:
 
 ```xeto
 // named slots only
-@toolbar: Toolbar {
+@toolbar1: Toolbar {
   save: Button { text:"Save" }
   exit: Button { text:"Exit" }
 }
 
 // nested with their own ids (auto-generated slot names)
-@toolbar: Toolbar {
+@toolbar2: Toolbar {
   @save-button: Button { text:"Save" }
   @exit-button: Button { text:"Exit" }
 }
 
 // both slot name and id
-@toolbar: Toolbar {
-  save @save-button: Button { text:"Save" }
+@toolbar3: Toolbar {
+  save @save-button3: Button { text:"Save" }
 }
 ```
 
@@ -323,7 +323,7 @@ multi-line values:
 
 For single-line values in meta, use a quoted string:
 
-```xeto
+```xeto value
 Button { onAction: UiFunc <axon:"echo(event)"> }
 ```
 

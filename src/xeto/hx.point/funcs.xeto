@@ -163,8 +163,8 @@
   //
   // Examples:
   //
-  //     read(dis=="My Point").pointDetails
-  //     pointDetails(@2b80f96a-820a4f1a)
+  //     read(point and dis=="Power").pointDetails
+  //     pointDetails(pt)
   pointDetails: Func { point: Obj, returns: Str }
 
   // Return grid of thermistor table names as grid with one `name` column

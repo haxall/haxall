@@ -111,13 +111,13 @@
   //      diff(null, {dis:"New Rec", someMarker}, {add})
   //
   //      // create new record with explicit id like Diff.makeAdd
-  //      diff(null, {id:151bd3c5-6ce3cb21, dis:"New Rec"}, {add})
+  //      diff(null, {id:@151bd3c5-6ce3cb21, dis:"New Rec"}, {add})
   //
   //      // set/add dis tag and remove oldTag
-  //      diff(orig, {dis:"New Dis", -oldTag})
+  //      diff(rec, {dis:"New Dis", -oldTag})
   //
   //      // set/add val tag transiently
-  //      diff(orig, {val:123}, {transient})
+  //      diff(rec, {val:123}, {transient})
   diff: Func { orig: Dict?, changes: Dict?, flags: Dict?, returns: Obj }
 
   // Commit one or more diffs to the folio database.
@@ -138,7 +138,7 @@
   //     newRec: commit(diff(null, {dis:"New Rec!"}, {add}))
   //
   //     // add someTag to some group of records
-  //     readAll(filter).toRecList.map(r => diff(r, {someTag})).commit
+  //     readAll(site).toRecList.map(r => diff(r, {someTag})).commit
   commit: Func <admin, sideEffects> { diffs: Obj, returns: Obj? }
 
   // Store a password key/val pair into current project's password
@@ -163,13 +163,13 @@
   // Examples:
   //
   //     // strip uncommittable tags and keep id
-  //     toCommit: rec.stripUncommittable
+  //     rec.stripUncommittable
   //
   //     // strip uncommittable tags and the id tag
-  //     toCommit: rec.stripUncommittable({-id})
+  //     rec.stripUncommittable({-id})
   //
   //     // strip uncommittable tags, but keep id and mod
-  //     toCommit: rec.stripUncommittable({mod})
+  //     rec.stripUncommittable({mod})
   stripUncommittable: Func { val: Obj, opts: Obj?, returns: Obj }
 
 //////////////////////////////////////////////////////////////////////////

@@ -123,7 +123,7 @@ Connectors normalize raw values with conversion strings on the
 `curConvert`, `writeConvert`, and `hisConvert` tags. A conversion
 is a left-to-right pipeline:
 
-```axon
+```
 "* 100 + 75"                     // scale and offset
 "°C => °F"                       // unit conversion
 "as(°F)"                         // relabel unit, no conversion

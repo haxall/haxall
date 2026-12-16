@@ -18,15 +18,15 @@
 
   // Get the unqualified local name of an element or attribute:
   //
-  //     <foo>    >>  "foo"
-  //     <x:foo>  >>  "foo"
+  //     xmlRead("<foo/>").xmlName                 >>  "foo"
+  //     xmlRead("<x:foo xmlns:x='u'/>").xmlName   >>  "foo"
   xmlName: Func { node: Obj, returns: Str }
 
   // Get the qualified local name of an element or attribute
   // which includes both its prefix and unqualified name:
   //
-  //     <foo>    >>  "foo"
-  //     <x:foo>  >>  "x:foo"
+  //     xmlRead("<foo/>").xmlQname                >>  "foo"
+  //     xmlRead("<x:foo xmlns:x='u'/>").xmlQname  >>  "x:foo"
   xmlQname: Func { node: Obj, returns: Str }
 
   // Get the namespace prefix of an element or attribute.
@@ -35,9 +35,9 @@
   //
   // Examples:
   //
-  //     <foo>               >>  null
-  //     <x:foo>             >>  "x"
-  //     <foo xmlns='...'/>  >>  ""
+  //     xmlRead("<foo/>").xmlPrefix                >>  null
+  //     xmlRead("<x:foo xmlns:x='u'/>").xmlPrefix  >>  "x"
+  //     xmlRead("<foo xmlns='u'/>").xmlPrefix      >>  ""
   xmlPrefix: Func { node: Obj, returns: Str? }
 
   // Get the namespace URI of an element or attribute.

@@ -10,6 +10,7 @@ using markdown
 using xeto
 using xetom
 using haystack
+using folio
 using axon
 using hx
 
@@ -56,21 +57,13 @@ class ExamplesTest : HxTest
 
   ** Libs with examples that do not pass yet
   static const Str[] todo := [
-    "axon",
     "hx",
     "hx.ai",
     "hx.arcbeam",
-    "hx.axonsh",
     "hx.energystar",
     "hx.his",
     "hx.hiskit",
     "hx.hvac",
-    "hx.math",
-    "hx.obix",
-    "hx.point",
-    "hx.task",
-    "hx.xeto",
-    "hx.xml",
     "ion",
   ]
 
@@ -84,13 +77,12 @@ class ExamplesTest : HxTest
     checker := ExampleChecker(XetoEnv.cur.createInstalledNamespace)
     runner  := ExampleRunner(this, checker)
     errs    := Str[,]
-    run.each |name|
+    libs := run.findAll |name| { checker.ns.lib(name, false) != null }
+    libs.each |name| { addLib(name) }
+    runner.onLibs
+    libs.each |name|
     {
-      lib := checker.ns.lib(name, false)
-      if (lib == null) return
-      addLib(name)
-      runner.onLibs
-      checker.read(lib).each |x|
+      checker.read(checker.ns.lib(name)).each |x|
       {
         msg := runner.run(x)
         if (msg != null) errs.add(x.err(msg))
@@ -103,6 +95,14 @@ class ExamplesTest : HxTest
 
   ** Libs with examples that are evaluated
   static const Str[] run := [
+    "axon",
+    "hx",
+    "hx.math",
+    "hx.xml",
+    "hx.task",
+    "hx.xeto",
+    "hx.point",
+    "hx.api",
     "hx.io",
   ]
 
@@ -121,6 +121,12 @@ class ExamplesTest : HxTest
     verifyRun(runner, """readAll(site).size  >>  2""", null)
     verifyRun(runner, """readAll(site).size  >>  3""", "expected 3")
     verifyRun(runner, """"a-b".replace("-", "")  >>  "ab"\n[1, 2].size  >>  2""", null)
+    verifyRun(runner, """x: [1, 2]\nx.size  >>  2\nx.first  >>  7""", "expected 7")
+    verifyRun(runner, """1 / 3  >>  0.3333333333""", null)
+    verifyRun(runner, """3kW.format  >>  3kW""", "expected 3kW")
+    verifyRun(runner, """today()  >>  the current date""", "SyntaxErr")
+    verifyRun(runner, """today()  // the current date""", null)
+    verifyRun(runner, """today: 3\ntoday()""", "hiding top-level function")
 
     // fixture variables and files
     verifyRun(runner, """grid.size""", null)
@@ -336,7 +342,7 @@ class ExampleChecker
   private static Str wrapXeto(CodeExample x)
   {
     if (x.words.contains("slots")) return "Example: Dict {\n$x.src\n}"
-    if (x.words.contains("value")) return "Example: Dict { v:\n$x.src\n}"
+    if (x.words.contains("value")) return "Example: Dict {\n  v: $x.src.trim\n}"
     return x.src
   }
 
@@ -424,8 +430,8 @@ class ExampleRunner
   {
     this.test    = test
     this.checker = checker
-    test.addLib("ph")
-    recs.each |tags| { test.addRec(tags) }
+    libs.each |name| { test.addLib(name) }
+    this.sysIds = Ref:Ref[:].setList(test.proj.db.readAllList(Filter.has("id")).map |rec->Ref| { rec.id })
     onLibs
   }
 
@@ -451,7 +457,9 @@ class ExampleRunner
     try
     {
       writeFiles
-      return hasResults(x.src) ? runResults(x.src) : runBlock(x.src)
+      writeRecs
+      runBlock(x.src)
+      return runResults(x.src)
     }
     catch (Err e) return (e.cause ?: e).toStr.splitLines.first
   }
@@ -466,36 +474,32 @@ class ExampleRunner
   }
 
   ** Evaluate the whole example as one block
-  private Str? runBlock(Str src)
+  private Void runBlock(Str src)
   {
     eval(ExampleChecker.stripResults(src))
-    return null
   }
 
-  ** Evaluate each line and compare it to the value after ">>"
+  ** Compare each line that has ">>" to the value after it.
+  ** The lines before it that have no result are its setup.
   private Str? runResults(Str src)
   {
-    codeLines(src).eachWhile |line->Str?|
+    setup := StrBuf()
+    return src.splitLines.eachWhile |line->Str?|
     {
       i := line.index(ExampleChecker.resultSep)
+      if (i == null) { setup.add(line).addChar('\n'); return null }
       expr := line[0..<i].trim
       expected := eval(line[i+2..-1])
-      actual := eval(expr)
-      return Etc.eq(actual, expected) ? null : "$expr: expected $expected, not $actual"
+      actual := eval("$setup$expr")
+      return eq(actual, expected) ? null : "$expr: expected $expected, not $actual"
     }
   }
 
-  ** Does every line of code have a result
-  private static Bool hasResults(Str src)
+  ** Equal values, where numbers are compared approximately
+  private static Bool eq(Obj? a, Obj? b)
   {
-    lines := codeLines(src)
-    return !lines.isEmpty && lines.all |line| { line.contains(ExampleChecker.resultSep) }
-  }
-
-  ** Lines that are not blank and not a comment
-  private static Str[] codeLines(Str src)
-  {
-    src.splitLines.findAll |line| { !line.trim.isEmpty && !line.trim.startsWith("//") }
+    if (a is Number && b is Number) return ((Number)a).unit == ((Number)b).unit && ((Number)a).approx(b)
+    return Etc.eq(a, b)
   }
 
   ** Evaluate with the fixture variables that the source uses
@@ -520,18 +524,45 @@ class ExampleRunner
     zip.close
   }
 
+  ** Write the fixture recs, since an example may change them.
+  ** Managed recs and recs the project had before are never touched.
+  private Void writeRecs()
+  {
+    db := test.proj.db
+    mine := Filter.missing("rt")
+    old := db.readAllList(mine).addAll(db.readTrash(mine).toRows)
+    old = old.exclude |rec| { sysIds.containsKey(rec.id) }
+    old.each |rec| { db.commit(Diff(rec, null, Diff.remove.or(Diff.force))) }
+    recs.each |tags| { test.addRec(tags) }
+  }
+
   ** Funcs that are never evaluated
   static const Str[] norun := [
     "ioHttp",      // network
     "ioWriteRdf",  // needs the site uri of the http ext
     "hisRead",     // SkySpark func; in Haxall the name is the API op
+    "libAdd",      // changes the libs of the fixture
+    "libRemove",
+    "companionReadByName",  // changes the specs of the fixture
+    "companionAdd",
+    "companionUpdate",
+    "companionRemove",
   ]
+
+  ** Libs of the project
+  static const Str[] libs := ["ph", "ph.points", "ph.points.x", "ph.equips.x", "ashrae.g36"]
 
   ** Recs of the project
   static const [Str:Obj][] recs := [
-    ["id":Ref("hq"),     "dis":"HQ",     "site":Marker.val, "area":Number(1000, Unit("ft²")), "spec":Ref("ph::Site")],
-    ["id":Ref("branch"), "dis":"Branch", "site":Marker.val, "area":Number(400, Unit("ft²")),  "spec":Ref("ph::Site")],
-    ["id":Ref("power"),  "dis":"Power",  "point":Marker.val, "power":Marker.val, "his":Marker.val, "kind":"Number", "unit":"kW", "tz":"New_York", "siteRef":Ref("hq")],
+    ["id":Ref("hq"),     "dis":"HQ",     "site":Marker.val, "area":Number(1000, Unit("ft²")), "geoCity":"Richmond", "geoState":"VA", "spec":Ref("ph::Site")],
+    ["id":Ref("branch"), "dis":"Branch", "site":Marker.val, "area":Number(400, Unit("ft²")),  "geoCity":"Norfolk",  "geoState":"VA", "spec":Ref("ph::Site")],
+    ["id":Ref("power"),  "dis":"Power",  "point":Marker.val, "power":Marker.val, "his":Marker.val, "kind":"Number", "unit":"kW", "tz":"New_York", "siteRef":Ref("hq"), "spaceRef":Ref("floor1"), "equipRef":Ref("ahu"), "deviceRef":Ref("ctrl")],
+    ["id":Ref("floor1"), "dis":"Floor 1", "space":Marker.val, "siteRef":Ref("hq")],
+    ["id":Ref("ahu"),    "dis":"AHU-1",   "equip":Marker.val, "ahu":Marker.val, "siteRef":Ref("hq"), "spaceRef":Ref("floor1"), "spec":Ref("ph::Ahu")],
+    ["id":Ref("occ"),    "dis":"Occupied", "point":Marker.val, "occupied":Marker.val, "sitePoint":Marker.val, "kind":"Bool", "tz":"New_York", "siteRef":Ref("hq")],
+    ["id":Ref("ctrl"),   "dis":"Ctrl",    "device":Marker.val, "siteRef":Ref("hq"), "spaceRef":Ref("floor1"), "equipRef":Ref("ahu")],
+    ["id":Ref("sp"),     "dis":"Setpoint", "point":Marker.val, "writable":Marker.val, "zone":Marker.val, "air":Marker.val, "temp":Marker.val, "sp":Marker.val, "kind":"Number", "unit":"°F", "tz":"New_York", "siteRef":Ref("hq"), "spaceRef":Ref("floor1"), "equipRef":Ref("ahu"), "deviceRef":Ref("ctrl")],
+    ["id":Ref("worker"), "dis":"Worker", "task":Marker.val, "taskExpr":"(msg) => msg"],
   ]
 
   ** Files of the project io dir
@@ -546,6 +577,7 @@ class ExampleRunner
     `io/grid.json`: """{"_kind":"grid", "meta":{"ver":"3.0"}, "cols":[{"name":"dis"}], "rows":[{"dis":"HQ"}]}""",
     `io/site.json`: """{"dis":"HQ", "site":"✓"}""",
     `io/data.xeto`: "Dict { dis:\"HQ\" }\n",
+    `io/test.xml`:  "<root><item id='1'/></root>",
   ]
 
   ** Variables an example may use without defining them, as Axon
@@ -556,9 +588,20 @@ class ExampleRunner
     "val":    "readAll(site)",
     "handle": "`io/data.json`",
     "str":    "\"hello\"",
+    "list":   "[10, 20, 30, 40]",
+    "dict":   "{foo: 123, bar: \"hi\"}",
+    "samples": "[4, 2, 5, 8, 6]",
+    "pt":      "read(point and writable)",
+    "equip":   "read(equip)",
+    "msg":     "\"hello\"",
+    "worker":  "read(task)",
+    "workers": "readAll(task)",
+    "future":  "taskSend(read(task), \"hello\")",
+    "futures": "[taskSend(read(task), \"hello\")]",
   ]
 
   private HxTest test
+  private Ref:Ref sysIds
   private ExampleChecker checker
   private ExampleChecker? projFuncs
 }

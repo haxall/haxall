@@ -22,15 +22,24 @@ Equips and points use `navName` with `disMacro` to compute display:
 
 ```xeto
 // site uses dis directly
-dis: "Campus HQ"
+@campus-hq: Site {
+  dis: "Campus HQ"
+}
 
 // equip display is "$siteRef $navName" → "Campus HQ AHU-1"
-navName: "AHU-1"
-disMacro: "$siteRef $navName"
+@hq-ahu1: Ahu {
+  navName: "AHU-1"
+  disMacro: "$siteRef $navName"
+  siteRef: @campus-hq
+}
 
 // point display is "$equipRef $navName" → "Campus HQ AHU-1 DischargeTemp"
-navName: "DischargeTemp"
-disMacro: "$equipRef $navName"
+@hq-ahu1-dat: DischargeAirTempSensor {
+  navName: "DischargeTemp"
+  disMacro: "$equipRef $navName"
+  siteRef: @campus-hq
+  equipRef: @hq-ahu1
+}
 ```
 
 Systems, spaces, equips, and points all require `siteRef`. Points
@@ -231,7 +240,7 @@ Point specs in `ph.points` combine quantity, subject, and function
 via intersection types; `ph.points.x` adds named specializations:
 
 ```xeto
-FluidTempPoint : NumberPoint <abstract> { temp, ... }   // ph.points
+FluidTempPoint : NumberPoint <abstract> { temp }        // ph.points
 FluidTempSensor : FluidTempPoint & SensorPoint          // ph.points
 AirTempSensor : FluidTempSensor { air }                 // ph.points
 DuctAirTempSensor : AirTempSensor { ductSection: DuctSection }

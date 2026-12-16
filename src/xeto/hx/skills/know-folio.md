@@ -23,7 +23,7 @@ is no bare `func` marker tag on 4.x managed recs.
 
 Beyond the basics, filters support:
 
-```axon
+```
 equipRef == @abc123            // ref equality
 equipRef->siteRef->dis == "X"  // multi-hop traversal
 ph::Meter                      // match by qualified Xeto spec name
@@ -42,9 +42,9 @@ Filter semantics:
 # Reading
 
 ```axon
-readById(id, false)               // null if not found
-readByIds([@a, @b])               // grid, rows correspond by index
-readByIds(ids, false)             // missing ids yield all-null rows
+readById(@nope, false)            // null if not found
+readByIds([@hq, @branch])         // grid, rows correspond by index
+readByIds([@hq, @nope], false)    // missing ids yield all-null rows
 readAll(equip, {sort})            // sort by display name
 readAll(equip, {search:"RTU*"})   // apply search pattern
 ```
@@ -65,7 +65,7 @@ memory:
 
 ```axon
 readAllStream(point).filter(unit).limit(100).collect
-readByIdsStream(ids).map(r => r->dis).collect
+readByIdsStream([@hq, @branch]).map(r => r->dis).collect
 ```
 
 # Writing
@@ -112,13 +112,20 @@ delete, then permanently purge later:
 
 ```axon
 commit(diff(rec, {trash}))        // move to trash
-commit(diff(rec, {-trash}))       // restore from trash
-readAll(equip)                    // trash always excluded
+readAll(site)                     // trash always excluded
+readById(rec->id, false)          // null; by-id reads exclude trash
 readTrash()                       // read everything in the trash
-readTrash(equip)                  // read trashed equip recs (only)
-readById(trashedId, false)        // null; by-id reads exclude trash
-commit(diff(rec, null, {remove})) // permanently remove
+readTrash(site)                   // read trashed site recs (only)
+
+// restore from trash, then permanently remove
+trashed: readTrash().find(r => r->id == rec->id)
+restored: commit(diff(trashed, {-trash}))
+commit(diff(restored, null, {remove}))
 ```
+
+A commit changes the rec's `mod`, so the old dict is stale: diff
+against the dict the commit returns or read the rec again, or the
+next commit raises ConcurrentChangeErr.
 
 # Copying Recs
 
@@ -131,7 +138,7 @@ rec.stripUncommittable          // strip, keep id
 rec.stripUncommittable({mod})   // keep mod
 
 // copy pattern: strip id too
-src: readById(@a)
+src: readById(@hq)
 commit(diff(null, src.stripUncommittable({-id}), {add}))
 ```
 

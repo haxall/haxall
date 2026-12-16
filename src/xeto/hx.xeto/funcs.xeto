@@ -16,8 +16,7 @@
   //
   //     specLib("ph.points")            // load by dotted name
   //     specLib(@lib:ph.points)         // load by lib ref id
-  //     specLib("bad.lib.name")         // raises exception if not found
-  //     specLib("bad.lib.name", false)  // unchecked returns null
+  //     specLib("bad.lib.name", false)  >>  null
   specLib: Func { name: Obj, checked: Bool, returns: Lib? }
 
   // List Xeto libraries as a list of their [dict](fan.xeto::Lib) representation.
@@ -44,8 +43,7 @@
   //     spec("ph::Meter")         // type string
   //     spec(@ph::Meter)          // type id
   //     spec("sys::Spec.of")      // slot
-  //     spec("foo::Bad")          // raises exception if not found
-  //     spec("foo::Bad", false)   // unchecked returns null
+  //     spec("foo::Bad", false)   >>  null
   spec: Func { qname: Obj, checked: Bool, returns: Spec? }
 
   // List Xeto specs as a list of their [dict](fan.xeto::Spec) representation.
@@ -78,10 +76,9 @@
   //
   // Examples:
   //
-  //     instance("icons::apple")             // qname string
-  //     instance(@icons::apple)              // qname Ref id
-  //     instance("icons::bad-name")          // raises exception if not found
-  //     instance("icons::bad-name", false)   // unchecked returns null
+  //     instance("sys::missingSlot")         // qname string
+  //     instance(@sys::missingSlot)          // qname Ref id
+  //     instance("sys::bad-name", false)     >>  null
   instance: Func { qname: Obj, checked: Bool, returns: Dict? }
 
   // Lookup instances from Xeto libs as a list of dicts.
@@ -98,7 +95,7 @@
   // Examples:
   //
   //     instances()                  // all instances in scope
-  //     specLib("icons").instances   // instances in a given library
+  //     specLib("sys").instances     // instances in a given library
   //     instances(null, a and b)     // filter instances with filter expression
   instances: Func { scope: Obj?, filter: Filter, returns: List }
 
@@ -141,7 +138,7 @@
   //     instantiate(G36ReheatVav, {graph})
   //
   //     // equip template under a site, ready to commit
-  //     instantiate(spec("proj::AcmeVav100"), {graph, useSlotSpec, parent: read(site)})
+  //     instantiate(G36ReheatVav, {graph, useSlotSpec, parent: read(site)})
   instantiate: Func { spec: Spec, opts: Dict?, returns: Obj? }
 
   // Compute the extended type spec by merging all meta and slots from
@@ -158,7 +155,8 @@
   //
   // Examples:
   //
-  //     specParent(Str)  >>  sys
+  //     specParent(Str)                    >>  null
+  //     specParent(spec("ph::Site.area"))  >>  Site
   specParent: Func { spec: Spec, returns: Spec? }
 
   // Return simple name of spec.
@@ -193,9 +191,9 @@
   //
   // Examples:
   //
-  //     specBase(Str)    >>  sys::Scalar
-  //     specBase(Meter)  >>  ph::Equip
-  //     specType(Equip)  >>  ph::Entity
+  //     specBase(Str)    >>  Scalar
+  //     specBase(Meter)  >>  Equip
+  //     specBase(Equip)  >>  PhEntity
   specBase: Func { spec: Spec, returns: Spec? }
 
   // Get the spec's effective declared meta-data as dict.
@@ -204,7 +202,7 @@
   //
   // Examples:
   //
-  //     specMeta(Date)  >>  {sealed, val:2000-01-01, doc:"...", pattern:"..."}
+  //     specMeta(Date)  // {sealed, val:2000-01-01, doc:"...", pattern:"..."}
   specMeta: Func { spec: Spec, returns: Dict }
 
   // Get the spec's own declared meta-data as dict.
@@ -213,7 +211,7 @@
   //
   // Examples:
   //
-  //     specMetaOwn(Date)  >>  {sealed, val:2000-01-01, doc:"...", pattern:"..."}
+  //     specMetaOwn(Date)  // {sealed, val:2000-01-01, doc:"...", pattern:"..."}
   specMetaOwn: Func { spec: Spec, returns: Dict }
 
   // Get the spec's declared children slots and globals as dict of Specs.
@@ -285,10 +283,10 @@
   //
   // Examples:
   //
-  //      specOf("hi")                 >>  sys::Str
-  //      specOf(@id)                  >>  sys::Ref
-  //      specOf({})                   >>  sys::Dict
-  //      specOf({spec:@ph::Equip})    >>  ph::Dict
+  //      specOf("hi")                 >>  Str
+  //      specOf(@id)                  >>  Ref
+  //      specOf({})                   >>  Dict
+  //      specOf({spec:@ph::Equip})    >>  Equip
   specOf: Func { val: Obj?, checked: Bool, returns: Spec? }
 
   // Return if spec `a` inherits from spec `b` based on nominal typing.
@@ -315,8 +313,6 @@
   //
   //     specFits(Meter, Equip)                            >>  true
   //     specFits(DischargeFanRunCmd, DuctFanRunCmd)       >>  true
-  //     specFits(ColdDeckDischargeFanRunCmd,
-  //              DischargeFanRunCmd)                      >>  true
   //     specFits(DuctFanRunCmd, DischargeFanRunCmd)       >>  false
   specFits: Func { a: Spec, b: Spec, returns: Bool }
 
@@ -328,7 +324,7 @@
   //
   // Example:
   //
-  //     choiceOf({discharge, duct}, DuctSection)  >>  DischargeDuct
+  //     choiceOf({discharge, duct}, DuctSection)  >>  DischargeDuctSection
   //     choiceOf({hot, water}, Fluid)             >>  HotWater
   choiceOf: Func { instance: Obj, choice: Spec, checked: Bool, returns: Spec? }
 
@@ -361,10 +357,10 @@
   //
   // Examples:
   //
-  //      readAll(equip).validate                >> validate against each rec's spec tag
-  //      readAll(vav).validate(G36ReheatVav)    >> validate against explicit spec
-  //      readAll(equip).validate(null, {graph}) >> also validate required points
-  //      validate(123, Str)                     >> validate a bare value
+  //      readAll(equip).validate                 // validate against each rec's spec tag
+  //      readAll(vav).validate(G36ReheatVav)     // validate against explicit spec
+  //      readAll(equip).validate(null, {graph})  // also validate required points
+  //      validate(123, Str)                      // validate a bare value
   validate: Func { val: Obj?, spec: Spec?, opts: Dict?, returns: Grid }
 
   // Debug the validation rules of the current namespace.  Returns a grid
@@ -383,8 +379,8 @@
   //
   // Examples:
   //
-  //      validateRules()                                >> all rules in order
-  //      validateRules.findAll(r => r.missing("impl"))  >> declared but unbound
+  //      validateRules()                                  // all rules in order
+  //      validateRules().findAll(r => r.missing("impl"))  // declared but unbound
   validateRules: Func { returns: Grid }
 
   // Evaluate a relationship query and return record dict.  If no matches
@@ -417,22 +413,31 @@
   //
   // Example:
   //
-  //     // spec
-  //     MyAhu: Equip {
-  //       points: {
-  //         dat: DischargeAirTempSensor
-  //         rat: DischargeAirTempSensor
-  //       }
-  //     }
+  // Given this spec:
   //
-  //     // axon
-  //     myAhuPoints: read(ahu).queryNamed(spec("mylib::MyAhu.points"))
+  // ```xeto
+  // MyAhu: Equip {
+  //   points: {
+  //     dat: DischargeAirTempSensor
+  //     rat: DischargeAirTempSensor
+  //   }
+  // }
+  // ```
   //
-  //     // result
-  //     {
-  //       dat: {dis:"DAT", discharge, air, temp, sensor, ...},
-  //       rat: {dis:"RAT", return, air, temp, sensor, ...}
-  //     }
+  // This call:
+  //
+  // ```
+  // myAhuPoints: read(ahu).queryNamed(spec("mylib::MyAhu.points"))
+  // ```
+  //
+  // Returns this result:
+  //
+  // ```
+  // {
+  //   dat: {dis:"DAT", discharge, air, temp, sensor, ...},
+  //   rat: {dis:"RAT", return, air, temp, sensor, ...}
+  // }
+  // ```
   queryNamed: Func { subject: Obj, spec: Spec, opts: Dict?, returns: Dict }
 
 }

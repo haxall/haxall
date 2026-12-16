@@ -49,7 +49,7 @@
   //      // report progress percentage processing a list of records
   //      recs.each((rec, index)=>do
   //        taskProgress({percent: round(100%*index/recs.size), cur:rec.dis})
-  //        processRec(rec)
+  //        echo(rec.dis)  // process the rec here
   //      end)
   //      taskProgress({percent:100%})
   taskProgress: Func <admin> { progress: Obj?, returns: Obj? }

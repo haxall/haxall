@@ -25,22 +25,25 @@ errors (missing/invalid taskExpr) put the task in "fault" status.
 # Messaging and Futures
 
 ```axon
-taskSend(task, msg)                     // enqueue now
-taskSendLater(task, 30sec, msg)         // enqueue after delay
-taskSendWhenComplete(task, future)      // chain: send when future completes
+taskSend(worker, msg)                   // enqueue now
+taskSendLater(worker, 30sec, msg)       // enqueue after delay
+taskSendWhenComplete(worker, future)    // chain: send when future completes
 ```
+
+Here `worker` is a task rec or its id. Never name a variable `task`
+or `tasks`: it hides the func of that name.
 
 All three return a Future. Messages and return values must be
 immutable. Future API:
 
 ```axon
-f.futureGet             // block for result (throws task's error)
-f.futureGet(10sec)      // block with timeout (TimeoutErr)
-f.futureState           // "pending", "ok", "err", "cancelled"
-f.futureIsComplete      // in a terminal state?
-f.futureCancel          // dequeue if not yet processing (no guarantee)
-f.futureWaitFor         // block until complete, returns the future
-futureWaitForAll(fs)    // block on a list
+future.futureGet             // block for result (throws task's error)
+future.futureGet(10sec)      // block with timeout (TimeoutErr)
+future.futureState           // "pending", "ok", "err", "cancelled"
+future.futureIsComplete      // in a terminal state?
+future.futureCancel          // dequeue if not yet processing (no guarantee)
+future.futureWaitFor         // block until complete, returns the future
+futureWaitForAll(futures)    // block on a list
 ```
 
 `taskSendWhenComplete` with no msg passes the completed future as
@@ -95,7 +98,7 @@ Per-task state persists across messages via task locals:
 ```axon
 (msg) => do
   lastCheck: taskLocalGet("lastCheck", now() - 5min)
-  process(lastCheck..now())
+  echo(lastCheck..now())  // process the span since the last check
   taskLocalSet("lastCheck", now())
 end
 ```
@@ -110,8 +113,8 @@ restart.
 - A message that throws does NOT kill the task; the error goes to
   that message's future and the task keeps processing (`errNum`
   counts them)
-- `taskRestart(task)`: manual restart
-- `taskCancel(task)`: sets a flag raised as CancelledErr at the
+- `taskRestart(worker)`: manual restart
+- `taskCancel(worker)`: sets a flag raised as CancelledErr at the
   next Axon heartbeat - it cannot interrupt blocking calls, so
   always use timeouts on network/IO operations
 
@@ -121,7 +124,7 @@ Run a one-off expression in the background:
 
 ```axon
 taskRun(ioReadCsv(`io/big-import.csv`))       // fire and forget
-taskRun((msg) => process(msg), data).futureGet
+taskRun((msg) => msg.size, [1, 2, 3]).futureGet  // wait for the result
 ```
 
 The expression cannot see the calling scope's variables - pass data
@@ -139,10 +142,10 @@ any other user.
 
 ```axon
 tasks()                    // grid of all tasks with status/stats
-task(id)                   // lookup one task
+task(worker->id)           // lookup one task
 taskProgress({step:"..."}) // publish progress dict (from inside task)
-taskBalance(tasks)         // least-busy task from a worker pool
-taskDebugDetails(task)     // detailed debug report
+taskBalance(workers)       // least-busy task from a worker pool
+taskDebugDetails(worker)   // detailed debug report
 taskDebugPool()            // actor pool + task user debug
 ```
 
