@@ -34,93 +34,6 @@ class RdfTest : AbstractXetoTest
     verifyEq(buf.size, 0)
   }
 
-  Void testRdfQueryCompiler()
-  {
-    ns := XetoEnv.cur.resolveNamespace(["sys"])
-    lib := ns.compileTempLib(
-      Str<|Target: Dict { hit }
-           Child: Target { extra }
-           Holder: Dict {
-             next: Ref?
-             direct: Query<of:Target, via:"next">
-             deep: Query<of:Target, via:"next+">
-             identity: Query<of:Target, via:"id">
-             identityDeep: Query<of:Target, via:"id+">
-             specRef: Query<of:Target, via:"spec">
-             specDeep: Query<of:Target, via:"spec+">
-             inverse: Query<of:Target, inverse:"Holder.direct">
-             inverseDeep: Query<of:Target, inverse:"Holder.deep">
-             star: Query<of:Target, via:"next*">
-           }
-           Inherited: Holder {}
-           Loose: Dict {}|>)
-    compiler := RdfQueryCompiler(ns, lib)
-    direct := compiler.compile("Holder.direct", "urn:source")
-    deep := compiler.compile("Holder.deep", "urn:source")
-    verifyEq(direct.plan.traversal.repetition, RdfQueryRepetition.oneHop)
-    verifyEq(direct.plan.traversal.direction, RdfQueryDirection.forward)
-    ["Holder.identity", "Holder.identityDeep"].each |slot|
-    {
-      identity := compiler.compile(slot, "urn:source")
-      verifyEq(identity.plan.traversal.step, RdfQueryStep.identity)
-      verifyNull(identity.plan.traversal.propertyIri)
-      verify(identity.boundSparql.contains("BIND(?subject AS ?result)"))
-      verify(identity.inputShapes.contains("sh:targetNode <urn:source>"))
-      verifyFalse(identity.inputShapes.contains("hasRefField"))
-    }
-    ["Holder.specRef", "Holder.specDeep"].each |slot|
-    {
-      specRef := compiler.compile(slot, "urn:source")
-      verifyEq(specRef.plan.traversal.step, RdfQueryStep.specReference)
-      verify(specRef.plan.traversal.propertyIri.endsWith("#spec"))
-      verifyFalse(specRef.inputShapes.contains("#hasRefField>"))
-    }
-    // Native execution does not resolve unqualified inverse Query names.
-    verifyErr(UnsupportedErr#) { compiler.resolve("Holder.inverse") }
-    verifyErr(UnsupportedErr#) { compiler.resolve("Holder.inverseDeep") }
-    verifyEq(deep.plan.traversal.repetition, RdfQueryRepetition.oneOrMore)
-    verifyEq(direct.plan.traversal.propertyIri, deep.plan.traversal.propertyIri)
-    verifyEq(direct.plan.traversal.propertyIri, "http://xeto.dev/rdf/tag#next")
-    verifyEq(direct.plan.resultClassIris.size, 2)
-    verify(direct.boundSparql.contains("VALUES ?subject { <urn:source> }"))
-    verifyFalse(direct.sparql.contains("VALUES ?subject"))
-    verify(deep.inputShapes.contains("sh:zeroOrMorePath"))
-    verifyFalse(direct.inputShapes.contains("#hasRefField>"))
-    verify(direct.resultShapes.resultShapeIri.endsWith("#Target/constraints"))
-    verifyErr(ReadonlyErr#) { direct.plan.resultClassIris.clear }
-    verifyErr(ArgErr#) { compiler.compile("Holder.direct", "urn:a> ?x ?y") }
-    verifyErr(UnsupportedErr#) { compiler.resolve("Holder.star") }
-  }
-
-  Void testInheritedQueryOverridesAndGlobalFieldProperties()
-  {
-    ns := createNamespace(["sys"])
-    lib := ns.compileTempLib(
-      Str<|Target: Dict {}
-           Narrow: Target {}
-           Owner: Dict {
-             *next: Ref
-             alternate: Ref?
-             selected: Query<of:Target, via:"next">
-           }
-           Inherited: Owner {}
-           Override: Owner {
-             selected: Query<of:Narrow, via:"alternate+">
-           }|>)
-    compiler := RdfQueryCompiler(ns, lib)
-    inherited := compiler.resolve("Inherited.selected")
-    qualified := compiler.resolve("${lib.name}::Inherited.selected")
-    verifyEq(inherited.querySlot, qualified.querySlot)
-    verifyEq(inherited.resultType, lib.spec("Target"))
-    verifyEq(inherited.traversal.repetition, RdfQueryRepetition.oneHop)
-    verifyEq(inherited.traversal.propertyIri, "http://xeto.dev/rdf/tag#next")
-    overridden := compiler.resolve("Override.selected")
-    verifyEq(overridden.resultType, lib.spec("Narrow"))
-    verifyEq(overridden.traversal.tag, "alternate")
-    verifyEq(overridden.traversal.repetition, RdfQueryRepetition.oneOrMore)
-    verifyEq(overridden.traversal.propertyIri, "http://xeto.dev/rdf/tag#alternate")
-  }
-
   Void testQueryMemberAncestryAndComputedSugarReferences()
   {
     ns := createNamespace(["sys"])
@@ -142,7 +55,7 @@ class RdfTest : AbstractXetoTest
       verifyFalse(rdf.contains("temp:Inherited.results.wanted a rdfs:Class"), rdf)
       verifyFalse(rdf.contains("rdfs:subClassOf temp:Hot"), rdf)
       verifyEq(propertyShape(rdf, name + ".target").contains("sh:or"), name == "SugarLink", rdf)
-      reusable := RdfQueryResultShaclShapes.compile(ns, lib.spec(name)).turtleShapes
+      reusable := RdfValidationShapes.compile(ns, lib.spec(name)).turtleShapes
       memberClass := "sh:class <http://xeto.dev/rdf/${lib.name}-${lib.version}#Owner.results.wanted>"
       verifyEq(reusable.contains(memberClass), name == "SugarLink", reusable)
     }
@@ -156,7 +69,7 @@ class RdfTest : AbstractXetoTest
            Hot: Target <sugar> { hot, label: Str "default" }
            Link: Dict { value: Ref<of:Hot>, values: MultiRef<of:Hot> }
            Nested: Dict { value: Hot }|>)
-    link := RdfQueryResultShaclShapes.compile(ns, lib.spec("Link")).turtleShapes
+    link := RdfValidationShapes.compile(ns, lib.spec("Link")).turtleShapes
     // Every structural candidate inherits the global hot Marker.
     verify(link.contains("#Target>"), link)
     verify(link.contains("sh:path <http://xeto.dev/rdf#hasMarker> ; sh:hasValue <http://xeto.dev/rdf/tag#hot>"), link)
@@ -166,35 +79,9 @@ class RdfTest : AbstractXetoTest
     // The defaulted label is a validation requirement, not a fitting predicate.
     verifyFalse(link.contains("tag#label>"), link)
     verifyFalse(link.contains("sh:node <"), link)
-    nested := RdfQueryResultShaclShapes.compile(ns, lib.spec("Nested")).turtleShapes
+    nested := RdfValidationShapes.compile(ns, lib.spec("Nested")).turtleShapes
     verify(nested.contains("sh:node <"), nested)
     verify(nested.contains("sh:path <http://xeto.dev/rdf/tag#label>"), nested)
-  }
-
-  Void testSugarQuerySeparatesNominalMembershipFromStructuralFallback()
-  {
-    ns := createNamespace(["sys"])
-    lib := ns.compileTempLib(
-      Str<|Base: Dict { required, *hot: Marker, *label: Str }
-           Sweet: Base <sugar> { hot, label: "default" }
-           Equivalent: Base <sugar> { hot }
-           Either: Sweet | Base
-           Queries: Dict {
-             sweet: Query<of:Sweet, via:"id">
-             either: Query<of:Either, via:"id">
-           }|>)
-    compiler := RdfQueryCompiler(ns, lib)
-    sweet := compiler.compile("Queries.sweet", "urn:source")
-    verify(sweet.plan.resultClassIris.any |p| { p.endsWith("#Equivalent") })
-    verify(sweet.plan.sugar.anchorClassIris.any |p| { p.endsWith("#Base") })
-    verifyEq(sweet.plan.sugar.constraints.size, 1)
-    // Either fits the anchor but does not inherit its operands' hot declaration.
-    verifyEq(sweet.plan.sugar.constraints.first.kind, RdfSugarValueKind.presence)
-    verify(sweet.resultShapes.turtleShapes.contains("sh:hasValue <http://xeto.dev/rdf/tag#hot>"))
-    verifyFalse(sweet.resultShapes.turtleShapes.contains("sh:target"))
-    // A union uses nominal/computed subtyping, not sugar's record fallback.
-    either := compiler.compile("Queries.either", "urn:source")
-    verifyEq(either.plan.sugar, null)
   }
 
   Void testStoredSpecReference()
@@ -221,7 +108,7 @@ class RdfTest : AbstractXetoTest
     ["Record", "Child"].each |name|
     {
       classShape := resourceBlock(schemaRdf, "temp:$name")
-      resultShapes := RdfQueryResultShaclShapes.compile(ns, lib.spec(name))
+      resultShapes := RdfValidationShapes.compile(ns, lib.spec(name))
         .turtleShapes.replace(lib.name, "temp")
       [classShape, resultShapes].each |shape|
       {
@@ -299,7 +186,7 @@ class RdfTest : AbstractXetoTest
     verifyFalse(rdf.contains("temp:libraryRecord"), rdf)
   }
 
-  Void testSugarMatchingUsesActiveDownstreamClasses()
+  Void testSugarRefUsesActiveDownstreamClasses()
   {
     base := Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"}}>
                  Base: Dict { *hot: Marker }
@@ -308,7 +195,7 @@ class RdfTest : AbstractXetoTest
                  Right: Base {}
                  Local: Left | Right
                  Probe: Dict {
-                   pick: Query<of:Hot, via:"id">
+                   link: Ref<of:Hot>
                    checks: Query<of:Base, via:"id"> { wanted: Base { hot } }
                  }|>
     outside := Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"},{lib:"scope.base"}}>
@@ -323,129 +210,27 @@ class RdfTest : AbstractXetoTest
       .each |src, name| { (stage + `src/xeto/${name}/lib.xeto`).create.out.printLine(src).close }
     env := FileEnv("scope", [stage].addAll(XetoEnv.cur.path))
     ns := env.resolveNamespace(["scope.outside"])
-    compiler := RdfQueryCompiler(ns, ns.lib("scope.base"))
-    select := compiler.compile("Probe.pick", "urn:start").boundSparql
-    verify(select.contains("scope.outside:Open"), select)
-    body := compiler.compileBodyValidation("Probe.checks", "urn:start").constructSparql
-    verify(body.contains("scope.outside:Open"), body)
-    claim := body.index("?claim sys:spec ?declaredSpec . VALUES ?declaredSpec {")
-    verifyNotNull(claim, body)
-    verify(body[claim..<body.index("}", claim)].contains("scope.outside:DownProbe.checks.wanted"), body)
-
+    baseLib := ns.lib("scope.base")
+    shape := RdfValidationShapes.compile(ns, baseLib.spec("Probe")).turtleShapes
+    verify(shape.contains("#Open>"), shape)
     ns = env.resolveNamespace(["scope.first", "scope.second"])
-    compiler = RdfQueryCompiler(ns, ns.lib("scope.base"))
-    ambiguous := "Ambiguous mixin property for scope.outside::Open.hot: scope.first::Open.hot, scope.second::Open.hot"
-    verifyErrMsg(UnsupportedErr#, ambiguous)
+    baseLib = ns.lib("scope.base")
+    verifyErrMsg(UnsupportedErr#, "Ambiguous mixin property for scope.outside::Open.hot: scope.first::Open.hot, scope.second::Open.hot")
     {
-      compiler.compile("Probe.pick", "urn:start")
-    }
-    verifyErrMsg(UnsupportedErr#, ambiguous)
-    {
-      compiler.compileBodyValidation("Probe.checks", "urn:start")
+      RdfValidationShapes.compile(ns, baseLib.spec("Probe"))
     }
   }
 
-  Void testQualifiedInverseIdentityAndSpecQueryCompilation()
-  {
-    ns := createNamespace(["sys"])
-    src := Str<|pragma: Lib <version:"0.0.0", depends:{{lib:"sys"}}>
-                Target: Dict {}
-                Holder: Dict {
-                  identity: Query<of:Target, via:"id">
-                  identityDeep: Query<of:Target, via:"id+">
-                  specRef: Query<of:Target, via:"spec">
-                  specDeep: Query<of:Target, via:"spec+">
-                  identityInverse: Query<of:Target, inverse:"test.rdf.inverse::Holder.identity">
-                  identityDeepInverse: Query<of:Target, inverse:"test.rdf.inverse::Holder.identityDeep">
-                  specInverse: Query<of:Target, inverse:"test.rdf.inverse::Holder.specRef">
-                  specDeepInverse: Query<of:Target, inverse:"test.rdf.inverse::Holder.specDeep">
-                }|>
-    // A fixed library name lets the fixture use fully qualified inverse names.
-    lib := XetoCompiler.init
-    {
-      it.ns = ns
-      it.libName = "test.rdf.inverse"
-      it.tempLib = true
-      it.input = src.toBuf.toFile(`inverse.xeto`)
-    }.compileLib
-    compiler := RdfQueryCompiler(ns, lib)
-    ["identityInverse":RdfQueryRepetition.oneHop,
-     "identityDeepInverse":RdfQueryRepetition.oneOrMore].each |repetition, name|
-    {
-      artifacts := compiler.compile("Holder.$name", "urn:source")
-      traversal := artifacts.plan.traversal
-      verifyEq(traversal.direction, RdfQueryDirection.inverse)
-      verifyEq(traversal.repetition, repetition)
-      verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
-      verifyEq(traversal.step, RdfQueryStep.identity)
-      verifyNull(traversal.propertyIri)
-      verify(artifacts.boundSparql.contains("BIND(?subject AS ?result)"))
-      verifyFalse(artifacts.inputShapes.contains("hasRefField"))
-    }
-    sysVersion := ns.lib("sys").version
-    specIri := "http://xeto.dev/rdf/sys-${sysVersion}#spec"
-    ["specInverse":RdfQueryRepetition.oneHop,
-     "specDeepInverse":RdfQueryRepetition.oneOrMore].each |repetition, name|
-    {
-      artifacts := compiler.compile("Holder.$name", "urn:source")
-      traversal := artifacts.plan.traversal
-      verifyEq(traversal.direction, RdfQueryDirection.inverse)
-      verifyEq(traversal.repetition, repetition)
-      verifyEq(traversal.step, RdfQueryStep.specReference)
-      verifyEq(traversal.propertyIri, specIri)
-      verify(artifacts.boundSparql.contains("PREFIX sys: <http://xeto.dev/rdf/sys-${sysVersion}#>"))
-      verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
-      switch (repetition)
-      {
-        case RdfQueryRepetition.oneHop:
-          verify(artifacts.boundSparql.contains("?subject ^sys:spec ?result"))
-          verifyFalse(artifacts.boundSparql.contains("?referenceProperty ?subject"))
-          verifyFalse(artifacts.inputShapes.contains("sh:targetClass"))
-          verifyFalse(artifacts.inputShapes.contains("hasRefField"))
-        case RdfQueryRepetition.oneOrMore:
-          verify(artifacts.boundSparql.contains("?subject ^sys:spec+ ?result"))
-          verifyFalse(artifacts.boundSparql.contains("?referenceProperty ?subject"))
-          verify(artifacts.inputShapes.contains("sh:targetClass"))
-          verifyFalse(artifacts.inputShapes.contains("hasRefField"))
-        default: fail("Unhandled repetition: $repetition")
-      }
-    }
-  }
-
-  Void testQueryBodyArtifactsKeepRequirementCountsSeparateFromSelection()
-  {
-    ns := createNamespace(["sys"])
-    lib := ns.compileTempLib(
-      Str<|Target: Dict { hit }
-           Holder: Dict {
-             next: MultiRef?
-             results: Query<of:Target, via:"next"> {
-               required: Target
-               optional: Target?
-             }
-           }|>)
-    compiler := RdfQueryCompiler(ns, lib)
-    artifacts := compiler.compileBodyValidation("Holder.results", "urn:source")
-    verifyEq(artifacts.querySlot, "${lib.name}::Holder.results")
-    verifyEq(artifacts.requirementNameByIri.vals.sort, ["optional", "required"])
-    verify(artifacts.constructSparql.contains("\nCONSTRUCT { <urn:source> ?requirement ?result }"))
-    verify(artifacts.constructSparql.contains("?claim"))
-    verify(artifacts.inputShapes.contains("sh:targetNode <urn:source>"))
-    verify(artifacts.bodyShapes.contains("sh:minCount 0 ; sh:maxCount 1"))
-    verify(artifacts.bodyShapes.contains("sh:minCount 1 ; sh:maxCount 1"))
-    verifyFalse(artifacts.bodyShapes.contains("Target.hit"))
-    verifyErr(UnsupportedErr#) { compiler.compile("Holder.results", "urn:source") }
-  }
-
-  Void testRdfQueryResultShaclShapes()
+  Void testRdfValidationShapes()
   {
     ns := XetoEnv.cur.resolveNamespace(["sys"])
     lib := ns.compileTempLib(
       Str<|Bare: Dict {}
            Detail: Dict { ready, quantity: UnitQuantity? }
            Result: Dict { detail: Detail, empty: Bare, quantity: UnitQuantity? }
+           Owner: Dict { results: Query<of:Detail, via:"next"> { wanted: Detail } }
            Recursive: Dict { child: Recursive? }|>)
-    shapes := RdfQueryResultShaclShapes.compile(ns, lib.spec("Result"))
+    shapes := RdfValidationShapes.compile(ns, lib.spec("Result"))
     rdf := shapes.turtleShapes
     verify(shapes.resultShapeIri.endsWith("#Result/constraints"))
     verify(rdf.contains("#Detail/constraints>"), rdf)
@@ -455,9 +240,13 @@ class RdfTest : AbstractXetoTest
     verifyFalse(rdf.contains("owl:imports"), rdf)
     verifyFalse(rdf.contains("a rdfs:Class"), rdf)
     verifyEq(countMatches(rdf, "#UnitQuantityShape/constraints> a sh:NodeShape"), 1)
-    recursive := RdfQueryResultShaclShapes.compile(ns, lib.spec("Recursive"))
+    recursive := RdfValidationShapes.compile(ns, lib.spec("Recursive"))
     verifyEq(countMatches(recursive.turtleShapes, "#Recursive/constraints> a sh:NodeShape"), 1)
-    verifyErr(UnsupportedErr#) { RdfQueryResultShaclShapes.compile(ns, ns.spec("sys::Str")) }
+    member := RdfValidationShapes.compile(ns, lib.spec("Owner").slot("results").slot("wanted"))
+    verify(member.resultShapeIri.endsWith("#Owner.results.wanted/constraints"))
+    verify(member.turtleShapes.contains("<${member.resultShapeIri}> a sh:NodeShape"))
+    verify(member.turtleShapes.contains("sh:hasValue <http://xeto.dev/rdf/tag#ready>"))
+    verifyErr(UnsupportedErr#) { RdfValidationShapes.compile(ns, ns.spec("sys::Str")) }
   }
 
   Void testEffectiveInheritanceAndMarkers()

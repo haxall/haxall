@@ -147,7 +147,7 @@ class RdfExporter : Exporter
   {
     libraries := ns.libs.dup
     if (!libraries.contains(lib)) libraries.add(lib)
-    RdfQueryCompiler.recordDefinitions(libraries)
+    RdfRecordFitting.recordDefinitions(libraries)
       .findAll |s| { s.parent?.isQuery == true }
       .sort |a, b| { a.qname <=> b.qname }
       .each |member|
@@ -159,7 +159,7 @@ class RdfExporter : Exporter
 
   ** Compile only the requested type and nested shape dependencies using the
   ** schema exporter's existing constraints, with no automatic record targets.
-  internal This queryResultShapes(Spec resultType)
+  internal This validationShapes(Spec resultType)
   {
     this.explicitResultType = resultType
     this.curLib = resultType.lib
@@ -172,9 +172,10 @@ class RdfExporter : Exporter
       type := pendingResultShapes.removeAt(0)
       if (emitted.containsKey(type.qname)) continue
       emitted[type.qname] = true
-      // This document always declares the explicit sys prefix, not a default prefix.
+      // Declare the resolved type directly. Only references to other shapes
+      // need to look up and enqueue a spec.
       this.isSys = false
-      w(nodeShapeRef(type.qname)).w(" a sh:NodeShape ;").nl
+      w("<").w(validationShapeIri(type.lib, type.qname)).w("> a sh:NodeShape ;").nl
       slots := ns.specx(type).slots.list.map |Spec s->Spec|
       {
         instanceSlot(type, s.name, ns.libs) ?: s
@@ -217,7 +218,14 @@ class RdfExporter : Exporter
     split := name.index("::") ?: throw UnsupportedErr("Invalid result shape name: $name")
     if (name != "sys::UnitQuantityShape")
       pendingResultShapes.add(ns.spec(name, false) ?: lib.spec(name[split+2..-1]))
-    return "<${libUri(lib)}#${name[split+2..-1]}/constraints>"
+    return "<${validationShapeIri(lib, name)}>"
+  }
+
+  ** Keep the full member path after the library qualifier.
+  internal static Str validationShapeIri(Lib lib, Str qname)
+  {
+    local := qname[lib.name.size+2..-1]
+    return "${libUri(lib)}#${local}/constraints"
   }
 
   private Void writeQuantityShape()
@@ -412,7 +420,7 @@ class RdfExporter : Exporter
     {
       libraries := ns.libs.dup
       if (!libraries.contains(curLib)) libraries.add(curLib)
-      inheritors := RdfQueryCompiler.recordDefinitions(libraries)
+      inheritors := RdfRecordFitting.recordDefinitions(libraries)
         .findAll |candidate| { inheritsFieldsFrom(candidate, type) }
         .sort |a, b| { a.qname <=> b.qname }
       w("[ sh:not [ sh:property [ sh:path sys:spec ; sh:in ( ")
@@ -509,7 +517,7 @@ class RdfExporter : Exporter
     {
       libs := ns.libs.dup
       if (!libs.contains(curLib)) libs.add(curLib)
-      RdfQueryCompiler.recordDefinitions(libs).each |s|
+      RdfRecordFitting.recordDefinitions(libs).each |s|
       {
         if (s.isEnum) return
         declarations := instanceSlotDeclarations(s, slot.name, libs)
@@ -620,16 +628,16 @@ class RdfExporter : Exporter
       else if (of != null && slot.of.isSugar)
       {
         sh.remove("class")
-        fitting = RdfQueryCompiler(ns, curLib).fittingShape(slot.of)
+        fitting = RdfRecordFitting(ns, curLib).fittingShape(slot.of)
       }
       else if (of != null && of != "sys::Entity")
       {
         libraries := ns.libs.dup
         if (!libraries.contains(curLib)) libraries.add(curLib)
         target := slot.of
-        members := RdfQueryCompiler.recordDefinitions(libraries).findAll |candidate|
+        members := RdfRecordFitting.recordDefinitions(libraries).findAll |candidate|
           { candidate.parent?.isQuery == true && candidate.fits(target) &&
-            !RdfQueryCompiler.hasNominalClassPath(candidate, target) }
+            !RdfRecordFitting.hasNominalClassPath(candidate, target) }
         if (!members.isEmpty)
         {
           alternatives := members.map |member->Str| { qnameToUri(member.qname) }.unique.sort
@@ -957,7 +965,7 @@ class RdfExporter : Exporter
     if (!libs.contains(curLib)) libs.add(curLib)
     anchor := owner.isSugar ? owner.sugar.anchor : owner
     explicitTargets := owner.qname == explicitResultType?.qname
-    candidates := RdfQueryCompiler.recordDefinitions(libs)
+    candidates := RdfRecordFitting.recordDefinitions(libs)
     if (!explicitTargets) candidates = candidates.findAll |s| { s.isa(anchor) }
     presenceByName := Str:Str[:]
     matches := members.map |member->Str|
@@ -968,10 +976,10 @@ class RdfExporter : Exporter
         {
           if (name == "id") return "[ sh:or ( [ sh:nodeKind sh:IRI ] [ sh:property [ sh:path <${tagIri(name)}> ; sh:minCount 1 ] ] ) ]"
           if (name == "spec") return "[ sh:property [ sh:path sys:spec ; sh:minCount 1 ] ]"
-          owners := RdfQueryCompiler.choiceOwners(ns, candidates, libs, name, explicitTargets || owner.isSugar, explicitTargets ? anchor : null).map |s->Str| { qnameToUri(s.qname) }.sort
+          owners := RdfRecordFitting.choiceOwners(ns, candidates, libs, name, explicitTargets || owner.isSugar, explicitTargets ? anchor : null).map |s->Str| { qnameToUri(s.qname) }.sort
           path := "<" + tagIri(name) + ">"
-          stored := RdfQueryCompiler.concreteStoredOwners(ns, libs, name).map |s->Str| { qnameToUri(s.qname) }.sort
-          return "[ " + RdfQueryCompiler.storedPresence(path, owners, stored) + " ]"
+          stored := RdfRecordFitting.concreteStoredOwners(ns, libs, name).map |s->Str| { qnameToUri(s.qname) }.sort
+          return "[ " + RdfRecordFitting.storedPresence(path, owners, stored) + " ]"
         }
       }
       return fields.size == 1 ? fields.first : "[ sh:and ( " + fields.join(" ") + " ) ]"
@@ -1084,7 +1092,7 @@ class RdfExporter : Exporter
   {
     predicate := "sh:class " + qnameToUri(type.qname)
     if (type.qname == "sys::Dict") predicate = dictFitting()
-    else if (type.isSugar) predicate = RdfQueryCompiler(ns, curLib).fittingShape(type)
+    else if (type.isSugar) predicate = RdfRecordFitting(ns, curLib).fittingShape(type)
     return "sh:or ( [ sh:property [ sh:path sys:spec ; sh:maxCount 0 ] ] [ $predicate ] )"
   }
 
@@ -1093,8 +1101,8 @@ class RdfExporter : Exporter
     predicate := "sh:class " + qnameToUri("sys::Dict")
     libs := ns.libs.dup
     if (!libs.contains(curLib)) libs.add(curLib)
-    unions := RdfQueryCompiler.recordDefinitions(libs)
-      .findAll |s| { s.base?.qname == "sys::Or" && RdfQueryResultShaclShapes.isRecordType(s) }
+    unions := RdfRecordFitting.recordDefinitions(libs)
+      .findAll |s| { s.base?.qname == "sys::Or" && RdfRecordFitting.isRecordType(s) }
       .sort |a, b| { a.qname <=> b.qname }
     if (unions.isEmpty) return predicate
     branches := unions.map |s->Str| { "[ sh:class " + qnameToUri(s.qname) + " ]" }
@@ -2270,4 +2278,28 @@ class RdfExporter : Exporter
   private Spec? explicitResultType
   private Spec[] pendingResultShapes := Spec[,]
   private static const Regex queryPathRef := Regex<|(?:[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*::[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)|>
+}
+
+** Reusable constraints for explicit validation against a requested record type.
+** Consumers choose the records to validate with sh:targetNode.
+const class RdfValidationShapes
+{
+  static RdfValidationShapes compile(Namespace ns, Spec resultType)
+  {
+    if (!RdfRecordFitting.isRecordType(resultType)) throw UnsupportedErr("Explicit validation requires a record type: ${resultType.qname}")
+    buffer := Buf()
+    exporter := RdfExporter((MNamespace)ns, buffer.out, Etc.dict0)
+    exporter.validationShapes(resultType).flush
+    iri := RdfExporter.validationShapeIri(resultType.lib, resultType.qname)
+    return make(buffer.flip.readAllStr, iri)
+  }
+
+  private new make(Str turtleShapes, Str resultShapeIri)
+  {
+    this.turtleShapes = turtleShapes
+    this.resultShapeIri = resultShapeIri
+  }
+
+  const Str turtleShapes
+  const Str resultShapeIri
 }
