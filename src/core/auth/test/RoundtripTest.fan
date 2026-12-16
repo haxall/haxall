@@ -25,6 +25,8 @@ class RoundtripTest : Test
     openServer
 
     verifyAccount("sally")   // scram
+    verifyBad("olive", "pass-olive") // scram with salted password as secret
+    verifyBad("carl", "pass-carl")   // scram with malformed secret
     verifyAccount("holden")  // hmac
     verifyAccount("peter")   // plaintext
     verifyAccount("xavier")  // x-plaintext
@@ -273,7 +275,11 @@ internal class TestServerContext : AuthServerContext
     {
       case 'a':
       case 's':
-        return toScramUser(username)
+        return toScramUser(username) |scram, pass| { scram.toSecret(pass) }
+      case 'o':
+        return toScramUser(username) |scram, pass| { scram.toSaltedPassword(pass) }
+      case 'c':
+        return toScramUser(username) |scram, pass| { "scram:bad:bad" }
       case 'h':
       case 'n':
         return toHmacUser(username)
@@ -284,13 +290,13 @@ internal class TestServerContext : AuthServerContext
     }
   }
 
-  private AuthUser toScramUser(Str user)
+  private AuthUser toScramUser(Str user, |ScramKey, Str->Str| toSecret)
   {
     pass   := "pass-$user"
     salt   := "salt-$user" // this must be valid base64uri
     scram  := ScramKey.gen(["hash": "SHA-256", "salt": salt.toBuf, "c": 100])
     msg    := scram.toAuthMsg
-    return TestAuthUser(user, msg.scheme, msg.params, scram.toSecret(pass))
+    return TestAuthUser(user, msg.scheme, msg.params, toSecret(scram, pass))
   }
 
   private AuthUser toHmacUser(Str user)

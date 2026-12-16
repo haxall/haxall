@@ -130,6 +130,20 @@ a new project database named "demo":
 You can rerun the `hx init` command again on the same directory to modify
 your superuser account or the HTTP port.
 
+# Migrate
+After upgrading Haxall, stop the daemon and run the `hx migrate` command on
+each database before you run it:
+
+    haxall-4.0.8> bin/hx migrate demo
+
+It is always safe to run `hx migrate`, so it should be part of your standard
+upgrade procedure.  The following versions require a migration:
+  - **4.0.8**: user passwords are converted to a new storage format.
+    Passwords do not change, but users cannot log in until you run the
+    migration.  Run it again if you restore a backup made before 4.0.8.
+    Older versions cannot read the converted passwords, so back up your
+    database first.
+
 # Run
 You can now run the database from the previous step using the `hx run`
 command:

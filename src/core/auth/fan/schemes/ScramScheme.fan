@@ -70,8 +70,7 @@ const class ScramScheme : AuthScheme
     c_nonce    := nonce[0..<(clientNonceBytes*2)] // 2 chars per bytes for hex
     c1_bare    := "n=${cx.user},r=${c_nonce}"
     authMsg    := "${c1_bare},${s1_msg},${c2_no_proof}"
-    clientSig  := authMsg.toBuf.hmac(hash, scramKey.storedKey)
-    proof      := xor(scramKey.clientKey, clientSig).toBase64
+    proof      := scramKey.proof(authMsg.toBuf).toBase64
     c2_msg     := "${c2_no_proof},p=${proof}"
 
     // compute server signature and stash for verification
@@ -175,27 +174,17 @@ const class ScramScheme : AuthScheme
     c2_no_proof := "c=${channel},r=${nonce}"
     authMsg     := "${c1_bare},${s1_msg},${c2_no_proof}"
 
-    // compute client signature
-    saltedPassword := Buf.fromBase64(secret)
-    scramKey  := ScramKey.gen(["hash": hash, "salt": Buf.fromBase64(salt), "iterations":"$i"])
-    scramKey.saltedPassword = saltedPassword
-    clientSig := authMsg.toBuf.hmac(hash, scramKey.storedKey)
-
-    // never log the secret, keys, or client signature; the client key can be
-    // recovered from them using the proof in the logged Authorization header
+    // never log the secret or its keys; the client key can be recovered
+    // from them using the proof in the logged Authorization header
     if (cx.isDebug) cx.debug("auth-msg: ${authMsg}")
 
-    // recover client key
-    proof     := Buf.fromBase64(data["p"])
-    clientKey := xor(proof, clientSig)
-
-    // verify
-    computedSecret := clientKey.toDigest(hash)
-    if (computedSecret.toBase64 != scramKey.storedKey.toBase64)
+    // verify client proof
+    verifier := toVerifier(username, secret, hash)
+    if (!verifier.verifyProof(authMsg.toBuf, Buf.fromBase64(data["p"])))
       throw AuthErr.makeInvalidPassword
 
     // compute server-final-message
-    serverSig := authMsg.toBuf.hmac(hash, scramKey.serverKey)
+    serverSig := verifier.serverSignature(authMsg.toBuf)
     s2_msg := "v=${serverSig.toBase64}"
 
     params := ["authToken": cx.login, "hash": hash, "data": AuthUtil.toBase64(s2_msg)]
@@ -205,6 +194,16 @@ const class ScramScheme : AuthScheme
 //////////////////////////////////////////////////////////////////////////
 // Util
 //////////////////////////////////////////////////////////////////////////
+
+  ** Decode secret from password database; if it isn't valid then
+  ** fail the login like any other bad password
+  private static ScramVerifier toVerifier(Str username, Str secret, Str hash)
+  {
+    try
+      return ScramVerifier.decode(secret, hash)
+    catch (Err e)
+      throw AuthErr.makeRes("Invalid stored secret for user '$username', check if database must be migrated", "Invalid username or password")
+  }
 
   ** If the msg contains a handshake token, inject it into the given params
   private static Str:Str injectHandshakeToken(AuthMsg msg, Str:Str params)
@@ -225,17 +224,6 @@ const class ScramScheme : AuthScheme
       data.add(tok[0..<n], tok[(n+1)..-1])
     }
     return data
-  }
-
-  private static Buf xor(Buf a, Buf b)
-  {
-    if (a.size != b.size) throw ArgErr("sizes don't match: ${a.size} <> ${b.size}")
-    x := Buf()
-    for (i := 0; i < a.size; ++i)
-    {
-      x.write(a.get(i).xor(b.get(i)))
-    }
-    return x
   }
 }
 
@@ -281,7 +269,7 @@ class ScramKey
     if (salt is Str) salt = Buf.fromBase64((Str)salt)
     else if (salt isnot Buf) throw ArgErr("salt must be base64 encoded Str, or Buf")
     key := ScramKey(hash, salt, c)
-    key.toSecret(password)
+    key.toSaltedPassword(password)
     return key
   }
 
@@ -317,16 +305,28 @@ class ScramKey
   {
     set {
       &saltedPassword = it
-      clientKey = Buf().writeChars("Client Key").hmac(hashFunc, &saltedPassword)
+      clientKey = ScramVerifier.toClientKey(&saltedPassword, hashFunc)
       storedKey = clientKey.toDigest(hashFunc)
-      serverKey = Buf().writeChars("Server Key").hmac(hashFunc, &saltedPassword)
+      serverKey = ScramVerifier.toServerKey(&saltedPassword, hashFunc)
     }
   }
   internal Buf? clientKey  { private set}
   internal Buf? storedKey  { private set }
   internal Buf? serverKey  { private set }
 
+  ** Compute the keys for the given password and return the value to
+  ** store in the password database.  It can be used to verify a login,
+  ** but not to make one.  See [ScramVerifier.encode].
   Str toSecret(Str password)
+  {
+    toSaltedPassword(password)
+    return ScramVerifier.fromSaltedPassword(saltedPassword, hashFunc).encode
+  }
+
+  ** Compute the keys for the given password and return the base64uri
+  ** salted password.  This value is enough to log in, so it must never
+  ** be stored as a user's secret; use [toSecret] for that.
+  Str toSaltedPassword(Str password)
   {
     if (password.isEmpty) throw Err("Scram scheme password cannot be empty")
 
@@ -336,8 +336,14 @@ class ScramKey
     // set internal fields for computed key
     saltedPassword = Buf.pbk(pbk, password, salt, c, keyBytes)
 
-    // return the salted password; this should be stored in password database
     return saltedPassword.toBase64Uri
+  }
+
+  ** Compute the proof that we know the password for the given message.
+  ** The keys must have been computed.  See [ScramVerifier.verifyProof].
+  internal Buf proof(Buf authMsg)
+  {
+    ScramVerifier.xor(clientKey, authMsg.hmac(hashFunc, storedKey))
   }
 
   ** Get generated key length in bits (not bytes) for the given hash function.

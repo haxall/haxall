@@ -29,6 +29,7 @@ class Build : BuildPod
                "concurrent @{fan.depend}",
                "crypto @{fan.depend}",
                "util @{fan.depend}",
+               "auth @{hx.depend}",
                "xeto @{hx.depend}",
                "xetom @{hx.depend}",
                "haystack @{hx.depend}",
@@ -47,6 +48,7 @@ class Build : BuildPod
         "hxTools::ConvertCli",
         "hxTools::CryptoCli",
         "hxTools::InitCli",
+        "hxTools::MigrateCli",
         "hxTools::SbomCli",
         "hxTools::StubCli",
       ]

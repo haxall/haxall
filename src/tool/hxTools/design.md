@@ -1,5 +1,20 @@
 # hxTools Design
 
+## Migrate
+
+`MigrateCli.fan` is the `hx migrate` command.  It opens the database of a
+stopped daemon without booting a runtime, and runs each migration with
+`HxMigrator`.  SkySpark's `migrate` pod uses the same runner for its
+user database, so a runtime only supplies its own list of migrations.
+
+- `HxMigration`: changes the database for one version
+- `HxMigrator`: runs those newer than the version in `migrate.props`, a
+  peer of `db/`
+
+A repeatable migration runs every time and finds what to change from the
+data itself.  `MigrateTo_4_0_8` is repeatable because users can't log in
+with a password from a restored backup until it's converted.
+
 ## SBOM
 
 `SbomCli.fan` generates a CycloneDX 1.6 software bill of materials for
