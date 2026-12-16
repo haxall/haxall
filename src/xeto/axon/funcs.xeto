@@ -1321,7 +1321,7 @@
   //
   // Examples:
   //
-  //     params(hisRead)
+  //     params(parseNumber)
   //     toRadix.params
   params: Func <nodoc> { fn: Func, returns: Grid }
 

@@ -57,6 +57,9 @@ class HxFuncsTest : HxTest
     verifyDictEq(eval("readByIds([$a.id.toCode, $b.id.toCode, $d.id.toCode])")->get(2), d)
     verifyDictEq(eval("readByIds([$a.id.toCode, @badId], false)")->get(0), a)
     verifyDictEq(eval("readByIds([$a.id.toCode, @badId], false)")->get(1), Etc.dict0)
+    verifyEvalErr("readByIds([$a.id.toCode, @badId])", UnknownRecErr#)
+    try { eval("readByIds([$a.id.toCode, 3])"); fail }
+    catch (EvalErr e) { verifyEq(e.cause.msg, "readByIds arg 'ids' must be Ref[], not Obj[]") }
 
     // trap on id
     verifyEq(eval("(${a.id.toCode})->dis"), "andy")

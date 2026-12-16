@@ -157,11 +157,28 @@ const class FantomFn : TopFn
         return argErrMake(cx, callLoc, "$name missing arg '$p.name'")
       }
       arg := args[i]
-      if (arg == null ? p.type.isNullable : arg.typeof.fits(p.type)) continue
+      if (arg == null ? p.type.isNullable : argFits(arg, p.type)) continue
       if (arg == null && p.type.toNonNullable == Obj#) return argErrMake(cx, callLoc, "$name arg '$p.name' must not be null")
-      return argErrMake(cx, callLoc, argMsg(name, p.name, p.type.toNonNullable.name, arg))
+      of := listOf(p.type)
+      if (of != null && arg is List) return argErrMake(cx, callLoc, "$name arg '$p.name' must be ${of.name}[], not Obj[]")
+      return argErrMake(cx, callLoc, argMsg(name, p.name, of == null ? p.type.toNonNullable.name : "${of.name}[]", arg))
     }
     return null
+  }
+
+  ** An Axon list is Obj?[], so check its items against a typed list param
+  private static Bool argFits(Obj arg, Type type)
+  {
+    if (arg.typeof.fits(type)) return true
+    of := listOf(type)
+    return of != null && arg is List && ((List)arg).all |x| { x == null ? of.isNullable : x.typeof.fits(of) }
+  }
+
+  ** Item type of a typed list or null
+  private static Type? listOf(Type type)
+  {
+    of := type.fits(List#) ? type.params["V"] : null
+    return of == null || of.toNonNullable == Obj# ? null : of
   }
 
   private static EvalErr argErrMake(AxonContext cx, FileLoc callLoc, Str msg)
