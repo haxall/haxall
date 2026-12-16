@@ -27,7 +27,7 @@ class Context : AxonContext, FolioContext, PiContext
 
   ** Run function using this Context as the current one.
   ** This method automatically saves/restore the existing context.
-  @NoDoc Obj? asCur(|Context->Obj?| f)
+  Obj? asCur(|Context->Obj?| f)
   {
     old := Actor.locals[actorLocalsKey]
     Actor.locals[actorLocalsKey] = this
