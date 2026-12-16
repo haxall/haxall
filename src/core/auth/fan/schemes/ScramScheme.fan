@@ -181,14 +181,9 @@ const class ScramScheme : AuthScheme
     scramKey.saltedPassword = saltedPassword
     clientSig := authMsg.toBuf.hmac(hash, scramKey.storedKey)
 
-    if (cx.isDebug)
-    {
-      cx.debug("auth-msg: ${authMsg}")
-      cx.debug("saltedPassword=${saltedPassword.toBase64}")
-      cx.debug("clientKey=${scramKey.clientKey.toBase64}")
-      cx.debug("storedKey=${scramKey.storedKey.toBase64}")
-      cx.debug("clientSig=${clientSig.toBase64}")
-    }
+    // never log the secret, keys, or client signature; the client key can be
+    // recovered from them using the proof in the logged Authorization header
+    if (cx.isDebug) cx.debug("auth-msg: ${authMsg}")
 
     // recover client key
     proof     := Buf.fromBase64(data["p"])
