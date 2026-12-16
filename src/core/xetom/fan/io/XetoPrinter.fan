@@ -425,6 +425,7 @@ class XetoPrinter
   {
     spec := specOf(x)
     if (spec != null && (spec.qname != "sys::Dict" || forceType)) type(XpTypeRef(spec)).sp
+    else if (spec == null && x["spec"] is Ref) type(XpTypeRef.makeId(x["spec"])).sp // unresolved
 
     // get names in nice order unless noSort
     names := Etc.dictNames(x, !noSort)

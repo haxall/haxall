@@ -119,8 +119,11 @@ class ParseTest : AbstractXetoTest
       )
     verifyAst(ns, opts,
       Str<|Foo: Dict <bar: Unknown {x:"1"}>|>,
-        ["name":"Foo", "base":Ref("sys::Dict"), "spec":s, "bar":Etc.dict2("spec", Ref("proj::Unknown"), "x", "1")],
-        false
+        ["name":"Foo", "base":Ref("sys::Dict"), "spec":s, "bar":Etc.dict2("spec", Ref("proj::Unknown"), "x", "1")]
+      )
+    verifyAst(ns, opts,
+      Str<|Foo: Dict <bar: Unknown {baz: Unknown2 {x:"1"}}>|>,
+        ["name":"Foo", "base":Ref("sys::Dict"), "spec":s, "bar":Etc.dict2("spec", Ref("proj::Unknown"), "baz", Etc.dict2("spec", Ref("proj::Unknown2"), "x", "1"))]
       )
 
     // dict
