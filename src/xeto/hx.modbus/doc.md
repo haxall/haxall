@@ -78,6 +78,10 @@ A valid `ping` register is required in order to test connectivity to slave.
 A connector configured by device spec names a point instead - see
 [Ping Point](#ping-point).
 
+The ping is read on every open, so a connector through a TCP-to-RTU gateway
+reports down when the slave behind the gateway does not answer, even though
+the gateway accepts the socket.
+
 ## Data Type
 The `data` column specifies how register data is modeled.
 

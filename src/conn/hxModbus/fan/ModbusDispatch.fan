@@ -53,15 +53,16 @@ class ModbusDispatch : ConnDispatch
     this.dev  = ModbusDev.fromConn(conn)
     this.link = ((ModbusExt)ext).links.get(dev.uri)
 
-    // connect now so an unreachable device fails the open, rather than
-    // reporting ok until the first ping or poll fails. Opening a serial port
-    // or a gateway socket proves nothing about the slave behind it, so those
-    // must also hear from the slave. hxConn does not call onClose for a
-    // failed open, so release the link here
+    // connect and read the ping register now so an unreachable device fails
+    // the open, rather than reporting ok until the first ping or poll fails.
+    // Opening a serial port or socket proves nothing about the slave: a
+    // modbus-tcp uri may be a gateway that accepts the socket while the
+    // slave behind it is silent. hxConn does not call onClose for a failed
+    // open, so release the link here
     try
     {
       link.open(dev)
-      if (dev.uri.scheme == "modbus-rtu" || dev.uri.scheme == "modbus-rtutcp") link.ping(dev)
+      link.ping(dev)
     }
     catch (Err err)
     {

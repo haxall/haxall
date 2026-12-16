@@ -38,7 +38,7 @@ class ModbusConnTest : HxTest
     verifyEq(c.status, ConnStatus.down)
     verifyEq(c.state,  ConnState.closed)
 
-    // reachable device opens, then the ping fails on the read
+    // reachable device which drops the socket fails the open on the read
     listener := TcpListener().bind(IpAddr("127.0.0.1"), null)
     try
     {
@@ -46,7 +46,7 @@ class ModbusConnTest : HxTest
       f := c.ping
       listener.accept.close
       f.get
-      verifyOpen(c, true)
+      verifyOpen(c, false)
       verifyEq(c.state, ConnState.closed)
 
       // the read failure names its cause
@@ -57,17 +57,23 @@ class ModbusConnTest : HxTest
   }
 
   @HxTestProj
-  Void testOpenRtuTcp()
+  Void testOpenGateway()
   {
     ext := addModbus
+    verifyOpenGateway(ext, "modbus-rtutcp")
+    verifyOpenGateway(ext, "modbus-tcp")
+  }
+
+  ** The gateway accepts, but the slave behind it never answers, so the
+  ** open fails rather than report ok until the first ping times out
+  private Void verifyOpenGateway(ConnExt ext, Str scheme)
+  {
     listener := TcpListener().bind(IpAddr("127.0.0.1"), null)
     TcpSocket? s
     try
     {
-      // the gateway accepts, but the slave behind it never answers, so the
-      // open fails rather than report ok until the first poll
       rec := addRec(["dis":"Modbus", "modbusConn":m,
-                     "uri":`modbus-rtutcp://127.0.0.1:${listener.localPort}/`,
+                     "uri":`${scheme}://127.0.0.1:${listener.localPort}/`,
                      "modbusSlave":n(1), "modbusRegMapUri":`modbus.csv`,
                      "modbusReadTimeout":n(200, "ms")])
       proj.sync
@@ -77,6 +83,7 @@ class ModbusConnTest : HxTest
       f.get
       verifyOpen(c, false)
       verifyEq(c.status, ConnStatus.down)
+      verifyEq(c.state,  ConnState.closed)
     }
     finally { s?.close; listener.close }
   }
