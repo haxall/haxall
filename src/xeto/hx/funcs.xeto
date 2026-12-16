@@ -245,13 +245,15 @@
   // Reload all the xeto libraries in project
   libReload: Func <su, sideEffects> { returns: Obj? }
 
-  // Enable one or more Xeto libs by name:
+  // Enable one or more Xeto libs by name.  An extension is a lib, so
+  // this is also how to enable an ext:
   //
   //     libAdd("ph.points")
   //     libAdd(["ph.points", "ph.equips.x"])
   libAdd: Func <admin, sideEffects> { names: Obj, opts: Dict?, returns: Obj }
 
-  // Disable or more Xeto libs by name:
+  // Disable one or more Xeto libs by name.  An extension is a lib, so
+  // this is also how to disable an ext:
   //
   //     libRemove("ph.points")
   //     libRemove(["ph.points", "ph.equips.x"])

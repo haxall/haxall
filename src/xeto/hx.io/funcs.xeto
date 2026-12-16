@@ -101,11 +101,19 @@
   // already exists then raise an IOErr.
   ioMove: Func <admin, sideEffects> { from: Obj?, to: Obj?, returns: Obj? }
 
-  // Read an I/O handle into memory as a string.
-  // Newlines are always normalized into "\n" characters.
+  // Read the text content of a file or other I/O handle into memory
+  // as a string.  Newlines are always normalized into "\n" characters.
+  //
+  // Example:
+  //
+  //     ioReadStr(`io/file.txt`)
   ioReadStr: Func <admin> { handle: Obj?, returns: Str }
 
-  // Write a string to an I/O handle.
+  // Write a string as the text content of a file or other I/O handle.
+  //
+  // Example:
+  //
+  //     ioWriteStr("hello", `io/file.txt`)
   ioWriteStr: Func <admin, sideEffects> { str: Str, handle: Obj?, returns: Obj? }
 
   // Read an I/O handle into memory as a list of string lines.
@@ -130,7 +138,8 @@
   // [fan.sys::InStream.eachLine].  See [hx.doc.haxall::Streams#iostreamlines].
   ioStreamLines: Func <admin> { handle: Obj?, returns: Obj }
 
-  // Write a list of string lines separated with "\n" character.
+  // Write a list of string lines to a text file or other I/O handle.
+  // Lines are separated with "\n" character.
   ioWriteLines: Func <admin, sideEffects> { lines: List, handle: Obj?, returns: Obj? }
 
   // Read a [Trio](ph.doc::Trio) file into memory as a list of Dicts.

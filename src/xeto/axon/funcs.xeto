@@ -1916,12 +1916,14 @@
   endsWith: Func { val: Str, sub: Str, returns: Bool }
 
   // String replace of all occurrences of `from` with `to`.
-  // All three parameters must be strings.
+  // All three parameters must be strings.  Use an empty `to` string
+  // to remove characters from a string.
   //
   // Examples:
   //
   //     "hello".replace("hell", "t")  >>  "to"
   //     "aababa".replace("ab", "-")   >>  "a--a"
+  //     "a-b-c".replace("-", "")      >>  "abc"
   replace: Func { val: Str, from: Str, to: Str, returns: Str }
 
   // Pad string to the left.  If size is less than width, then
