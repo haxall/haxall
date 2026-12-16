@@ -29,6 +29,7 @@ class RoundtripTest : Test
     verifyAccount("peter")   // plaintext
     verifyAccount("xavier")  // x-plaintext
     verifyAuthBearer
+    verifyNoSecret
     verifyMultiChallenge
     verifyOauth2ParamDecode
 
@@ -51,6 +52,37 @@ class RoundtripTest : Test
       c := cx.prepare(WebClient(cx.uri+ `?${testBody}`))
       c.getStr
     }
+  }
+
+  ** Verify a user with no stored secret cannot login; in particular the
+  ** digest must not be checked against the string "null"
+  Void verifyNoSecret()
+  {
+    user := "nancy"
+    verifyBad(user, "pass-$user")
+    verifyBad(user, "null")
+
+    // hello to get nonce
+    c := WebClient(`http://localhost:$port/`)
+    c.reqHeaders["Authorization"] = AuthMsg("hello", ["username": AuthUtil.toBase64(user)]).toStr
+    c.writeReq.readRes
+    verifyEq(c.resCode, 401)
+    msg := AuthMsg.listFromStr(c.resHeaders["WWW-Authenticate"]).first
+    c.close
+    verifyEq(msg.scheme, "hmac")
+
+    // respond with digest of "null:{nonce}"
+    nonce := msg.param("nonce")
+    c = WebClient(`http://localhost:$port/`)
+    c.reqHeaders["Authorization"] = AuthMsg("hmac", [
+      "username": AuthUtil.toBase64(user),
+      "nonce":    nonce,
+      "digest":   AuthUtil.toBase64("null:$nonce".toBuf.toDigest(msg.param("hash"))),
+    ]).toStr
+    c.writeReq.readRes
+    verifyEq(c.resCode, 403)
+    verifyNull(c.resHeaders["Authentication-Info"])
+    c.close
   }
 
   Void verifyBad(Str user, Str pass)
@@ -229,7 +261,10 @@ internal class TestServerContext : AuthServerContext
 
   override Str? userSecret()
   {
-    ((TestAuthUser)userByUsername(user.username)).secret
+    // user with no stored secret
+    if (user.username[0] == 'n') return null
+
+    return ((TestAuthUser)userByUsername(user.username)).secret
   }
 
   override AuthUser? userByUsername(Str username)
@@ -239,7 +274,9 @@ internal class TestServerContext : AuthServerContext
       case 'a':
       case 's':
         return toScramUser(username)
-      case 'h': return toHmacUser(username)
+      case 'h':
+      case 'n':
+        return toHmacUser(username)
       case 'b': return toBasicUser(username)
       case 'p': return toPlaintextUser(username)
       case 'x': return toPlaintextUser(username, "x-plaintext")

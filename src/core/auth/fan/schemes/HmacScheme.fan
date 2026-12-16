@@ -53,7 +53,7 @@ const class HmacScheme : AuthScheme
 
     // verify
     user     := cx.user.username
-    secret   := cx.userSecret
+    secret   := cx.userSecret ?: throw AuthErr.makeUnknownUser(user)
     hash     := cx.user.param("hash")
     nonce    := msg.param("nonce")
     digest   := msg.param("digest")
