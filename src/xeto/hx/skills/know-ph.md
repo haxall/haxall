@@ -135,6 +135,9 @@ Equipment assets model physical or logical devices.
 A rec's `spec` tag is its type: display it with
 `spec(rec->spec).specName`, never by inferring a type from markers.
 
+Every equip type below is in the `ph` lib: `ph::Ahu`, `ph::Vav`.
+Never guess another lib for an equip.
+
 HVAC Air Side:
 - `Ahu` - air handling unit (subtypes: `Rtu`, `Doas`, `Mau`)
 - `Fcu` - fan coil unit (subtype: `Crac`)
@@ -235,7 +238,11 @@ DuctAirTempSensor : AirTempSensor { ductSection: DuctSection }
 DischargeAirTempSensor : DuctAirTempSensor <sugar> { discharge }
 ```
 
-Common predefined point types include:
+Common predefined point types.  The base types (`AirTempSensor`, `ZoneAirTempSensor`, `FanRunCmd`, `FanRunSensor`,
+`DamperModulatingCmd`, `ValveModulatingCmd`) are in `ph.points`; the
+names with a section or fluid in front (`DischargeAirTempSensor`,
+`ZoneAirTempEffectiveSp`, `HotWaterValveModulatingCmd`) are in
+`ph.points.x`; elec points are in `ph.elec`:
 - Air temp: `DischargeAirTempSensor`, `ReturnAirTempSensor`,
   `ZoneAirTempSensor`, `MixedAirTempSensor`, `OutsideAirTempSensor`
 - Air temp setpoints: `ZoneAirTempOccCoolingSp`, `ZoneAirTempOccHeatingSp`,
@@ -247,10 +254,10 @@ Common predefined point types include:
 - Valve: `ValveModulatingCmd`, `ValveOpenCmd`,
   `HotWaterValveModulatingCmd`
 - Air flow: `DischargeAirFlowSensor`, `DischargeAirFlowSp`
-- Elec (`ph.elec`): `ElecDemandSensor`, `ElecEnergySensor`
+- Elec (`ph.elec`): `ElecAcActiveDemandSensor`, `ElecEnergySensor`
 
 When no predefined point type exists, use `NumberPoint`, `BoolPoint`,
-or `EnumPoint` directly and add the appropriate marker tags.
+or `EnumPoint` from `ph` directly and add the appropriate marker tags.
 
 # Meters
 
@@ -304,7 +311,8 @@ System types: `ChilledWaterSystem`, `HotWaterSystem`, `SteamSystem`,
 
 # Ref Relationships
 
-Key reference tags that link entities:
+Key reference tags that link entities.  The ref types are in the
+`sys.refs` lib:
 
 | Tag | Type | Links |
 |-----|------|-------|

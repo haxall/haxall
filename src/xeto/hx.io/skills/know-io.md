@@ -44,25 +44,30 @@ ioReadCsv(`io/data.csv`)                    // grid
 ioReadCsv(`io/data.csv`, {delimiter:"|"})
 ioReadCsv(`io/data.csv`, {noHeader})        // cols named v0, v1...
 ioStreamCsv(`io/big.csv`)                   // stream of dicts
-ioEachCsv(`io/big.csv`, (cells, num) => ...)  // raw Str[] cells
+ioEachCsv(`io/big.csv`, (cells, num) => echo(cells))  // raw Str[] cells
 grid.ioWriteCsv(`io/out.csv`, {stripUnits, newline:"\r\n"})
 ```
 
 CSV rules to remember:
 - **Every value reads as a Str** - no automatic coercion; parse
   explicitly (`row->area.parseNumber`)
-- Empty cells read as null; markers do not round-trip
+- Empty cells read as null, so `row->name` throws on an empty cell;
+  use `row["name"]` for any column that may be empty
+- Markers do not round-trip
 - Header names are normalized to camelCase tag names; duplicates
   become `name`, `name_1`; blanks become `blank`
 
 Import pipeline:
 
 ```axon
-ioReadCsv(`io/sites.csv`).map(row => diff(null, {
-  dis: row->name,
-  area: row->sqft.parseNumber.as(1ft²),
+ioReadCsv(`io/sites.csv`).toRecList.map(row => diff(null, {
+  dis: row["name"],
+  area: row["sqft"]?.parseNumber?.as(1ft²),
   site}, {add})).commit
 ```
+
+`toRecList` is required: `grid.map` must return a Dict per row, not
+a diff.
 
 # Zinc, Trio, and Xeto
 
@@ -77,7 +82,9 @@ ioReadXeto(`io/data.xeto`)  /  val.ioWriteXeto(`io/out.xeto`)
 # JSON
 
 ```axon
-ioReadJson(`io/data.json`)             // Hayson (Haystack 4)
+ioReadJson(`io/data.json`)             // any JSON
+ioReadJson("""{"a":1, "b":[true]}""")  // parse a JSON Str
+ioReadHayson(`io/recs.json`)           // Hayson only (Haystack 4)
 ioReadJson(handle, {v3})               // Haystack 3 decoding
 ioReadJson(handle, {safeNames})        // "a.b" key → "a_b" (lossy!)
 ioReadJsonGrid(handle)                 // haystack grid JSON
@@ -85,8 +92,13 @@ val.ioWriteJson(`io/out.json`)
 val.ioWriteJson(handle, {noEscapeUnicode})
 ```
 
-- Default decoding is Hayson: type-prefixed strings such as
-  `"d:2026-07-03"` parse into typed values
+- Any JSON decodes to dicts, lists, strings, numbers, and bools.
+  Only a Hayson object with a `_kind` tag decodes to a Haystack type:
+  `{"_kind":"date", "val":"2026-07-03"}` is a Date; a plain string
+  stays a Str.  The `"d:2026-07-03"` string form is Haystack 3 and
+  only decodes with `{v3}`
+- JSON is not Axon: never paste raw JSON into an expr.  Pass it as a
+  Str to `ioReadJson`
 - `ioWriteJson` strips null tags entirely
 - `safeNames` renames illegal keys irreversibly - keep the raw
   JSON if you need original keys
@@ -101,13 +113,19 @@ ioHttp(`https://api.acme.com/sites`, "GET", null, null,
   (code, headers, body) => ioReadJson(body))
 
 ioHttp(`https://api.acme.com/data`, "POST",
-  {"Content-Type":"application/json", "Authorization": @cred-id},
+  {"Content-Type":"application/json", "Authorization": @password},
   payload.ioWriteJson(""),
   (code, headers, body) => code)
 ```
 
-A Ref header value resolves from the password store, keeping
-secrets out of code.
+The header value `@password` resolves from the password store,
+keeping secrets out of code.  No other ref works.  The password is
+keyed by the uri's scheme, host, and port, a space, then the header
+name:
+
+```axon
+passwordSet("https://api.acme.com/ Authorization", "Bearer abc123")
+```
 
 Response `headers` names are normalized to lower-case, so look up
 with lower-case keys: `headers["content-type"]`. Names with dashes
