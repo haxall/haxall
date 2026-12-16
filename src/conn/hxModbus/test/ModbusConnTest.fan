@@ -265,9 +265,64 @@ class ModbusConnTest : HxTest
     finally listener.close
   }
 
+//////////////////////////////////////////////////////////////////////////
+// Gateway Err
+//////////////////////////////////////////////////////////////////////////
+
+  @HxTestProj
+  Void testGatewayErr()
+  {
+    ext := (ModbusExt)addModbus
+    listener := TcpListener().bind(IpAddr("127.0.0.1"), null)
+    exc := AtomicInt(0)
+    accepts := AtomicInt(0)
+    serve(listener, AtomicInt(-1), false, AtomicBool(false), exc, accepts)
+    try
+    {
+      // two slaves behind one gateway share its socket
+      c1 := addConn(ext, listener.localPort, 1)
+      c2 := addConn(ext, listener.localPort, 2)
+      verifyEq(ext.read(c1.id, ["ping"]).first->val, n(0))
+      verifyEq(ext.read(c2.id, ["ping"]).first->val, n(0))
+
+      // slave 2 is gone: a write fails its conn as down, not just the write
+      exc.val = 10
+      verifyErrMsg(DownErr#, "Exception code 10: Gateway Path Unavailable [slave=2]") { ext.write(c2.id, "sp", n(5)) }
+      verifyEq(c2.state,  ConnState.closed)
+      verifyEq(c2.status, ConnStatus.down)
+
+      // the reopen fails on the ping
+      verifyErr(NotOpenLibErr#) { ext.read(c2.id, ["ping"]) }
+      verifyEq(c2.status, ConnStatus.down)
+
+      // a poll fails the conn as down, and its points with it
+      exc.val = 0
+      verifyEq(ext.read(c2.id, ["ping"]).first->val, n(0))
+      pt := addRec(["dis":"Ping", "point":m, "kind":"Number",
+                    "modbusConnRef":c2.id, "modbusCur":"ping"])
+      proj.sync
+      exc.val = 11
+      c2.syncCur([ext.point(pt.id)]).get
+      verifyEq(c2.state,  ConnState.closed)
+      verifyEq(c2.status, ConnStatus.down)
+      proj.sync
+      verifyEq(proj.db.readById(pt.id)->curStatus, "down")
+      verifyEq(proj.db.readById(c2.id)->connErr, "Exception code 11: Gateway Target Device Failed to Respond [slave=2]")
+
+      // slave 1 never noticed, and the socket was never recycled
+      verifyEq(ext.read(c1.id, ["ping"]).first->val, n(0))
+      verifyEq(c1.state, ConnState.open)
+      verifyEq(accepts.val, 1)
+    }
+    finally listener.close
+  }
+
   ** Answer every read on listener with zeros, recording the unit id. Echo
   ** single writes, off by one address if badEcho. Answer nothing while mute.
-  private Void serve(TcpListener listener, AtomicInt unit, Bool badEcho := false, AtomicBool mute := AtomicBool(false))
+  ** Answer every request to unit 2 with exception code exc if it is
+  ** non-zero. Count the sockets accepted in accepts.
+  private Void serve(TcpListener listener, AtomicInt unit, Bool badEcho := false, AtomicBool mute := AtomicBool(false),
+                     AtomicInt exc := AtomicInt(0), AtomicInt accepts := AtomicInt(0))
   {
     Actor(ActorPool()) |Unsafe msg->Obj?|
     {
@@ -277,6 +332,7 @@ class ModbusConnTest : HxTest
         TcpSocket? s
         try s = l.accept
         catch (Err e) return null
+        accepts.increment
         try
         {
           while (true)
@@ -290,7 +346,12 @@ class ModbusConnTest : HxTest
             count := req.readU2
             out := s.out
             if (mute.val) continue
-            if (fc == 0x05 || fc == 0x06)
+            if (unit.val == 2 && exc.val != 0)
+            {
+              out.writeI2(tx).writeI2(0).writeI2(3)
+              out.write(unit.val).write(fc.or(0x80)).write(exc.val)
+            }
+            else if (fc == 0x05 || fc == 0x06)
             {
               out.writeI2(tx).writeI2(0).writeI2(6)
               out.write(unit.val).write(fc).writeI2(badEcho ? addr + 1 : addr).writeI2(count)
@@ -331,11 +392,11 @@ class ModbusConnTest : HxTest
     c.sendSync(HxMsg("sync"))
   }
 
-  private Conn addConn(ConnExt ext, Int port)
+  private Conn addConn(ConnExt ext, Int port, Int slave := 1)
   {
     rec := addRec(["dis":"Modbus", "modbusConn":m,
                    "uri":`modbus-tcp://127.0.0.1:${port}/`,
-                   "modbusSlave":n(1), "modbusRegMapUri":`modbus.csv`])
+                   "modbusSlave":n(slave), "modbusRegMapUri":`modbus.csv`])
     proj.sync
     return traced(ext.conn(rec.id))
   }

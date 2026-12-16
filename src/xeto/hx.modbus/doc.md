@@ -82,6 +82,11 @@ The ping is read on every open, so a connector through a TCP-to-RTU gateway
 reports down when the slave behind the gateway does not answer, even though
 the gateway accepts the socket.
 
+A gateway may instead answer for a missing slave with exception code 10
+(Gateway Path Unavailable) or 11 (Gateway Target Device Failed to Respond).
+Any read or write which gets one puts the connector down, and its points with
+it. The gateway's connection stays open for the other slaves behind it.
+
 ## Data Type
 The `data` column specifies how register data is modeled.
 
