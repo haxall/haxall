@@ -25,10 +25,14 @@ class RoundtripTest : Test
     openServer
 
     verifyAccount("sally")   // scram
+    verifyAccount("olive")   // scram with salted password as secret
+    verifyBad("carl", "pass-carl")   // scram with malformed secret
+    verifyBad("mike", "pass-mike")   // scram with malformed salted password
     verifyAccount("holden")  // hmac
     verifyAccount("peter")   // plaintext
     verifyAccount("xavier")  // x-plaintext
     verifyAuthBearer
+    verifyNoSecret
     verifyMultiChallenge
     verifyOauth2ParamDecode
 
@@ -51,6 +55,37 @@ class RoundtripTest : Test
       c := cx.prepare(WebClient(cx.uri+ `?${testBody}`))
       c.getStr
     }
+  }
+
+  ** Verify a user with no stored secret cannot login; in particular the
+  ** digest must not be checked against the string "null"
+  Void verifyNoSecret()
+  {
+    user := "nancy"
+    verifyBad(user, "pass-$user")
+    verifyBad(user, "null")
+
+    // hello to get nonce
+    c := WebClient(`http://localhost:$port/`)
+    c.reqHeaders["Authorization"] = AuthMsg("hello", ["username": AuthUtil.toBase64(user)]).toStr
+    c.writeReq.readRes
+    verifyEq(c.resCode, 401)
+    msg := AuthMsg.listFromStr(c.resHeaders["WWW-Authenticate"]).first
+    c.close
+    verifyEq(msg.scheme, "hmac")
+
+    // respond with digest of "null:{nonce}"
+    nonce := msg.param("nonce")
+    c = WebClient(`http://localhost:$port/`)
+    c.reqHeaders["Authorization"] = AuthMsg("hmac", [
+      "username": AuthUtil.toBase64(user),
+      "nonce":    nonce,
+      "digest":   AuthUtil.toBase64("null:$nonce".toBuf.toDigest(msg.param("hash"))),
+    ]).toStr
+    c.writeReq.readRes
+    verifyEq(c.resCode, 403)
+    verifyNull(c.resHeaders["Authentication-Info"])
+    c.close
   }
 
   Void verifyBad(Str user, Str pass)
@@ -229,7 +264,10 @@ internal class TestServerContext : AuthServerContext
 
   override Str? userSecret()
   {
-    ((TestAuthUser)userByUsername(user.username)).secret
+    // user with no stored secret
+    if (user.username[0] == 'n') return null
+
+    return ((TestAuthUser)userByUsername(user.username)).secret
   }
 
   override AuthUser? userByUsername(Str username)
@@ -238,8 +276,16 @@ internal class TestServerContext : AuthServerContext
     {
       case 'a':
       case 's':
-        return toScramUser(username)
-      case 'h': return toHmacUser(username)
+        return toScramUser(username) |scram, pass| { scram.toSecret(pass) }
+      case 'o':
+        return toScramUser(username) |scram, pass| { scram.toSaltedPassword(pass) }
+      case 'c':
+        return toScramUser(username) |scram, pass| { "scram:bad:bad" }
+      case 'm':
+        return toScramUser(username) |scram, pass| { "bad" }
+      case 'h':
+      case 'n':
+        return toHmacUser(username)
       case 'b': return toBasicUser(username)
       case 'p': return toPlaintextUser(username)
       case 'x': return toPlaintextUser(username, "x-plaintext")
@@ -247,13 +293,13 @@ internal class TestServerContext : AuthServerContext
     }
   }
 
-  private AuthUser toScramUser(Str user)
+  private AuthUser toScramUser(Str user, |ScramKey, Str->Str| toSecret)
   {
     pass   := "pass-$user"
     salt   := "salt-$user" // this must be valid base64uri
     scram  := ScramKey.gen(["hash": "SHA-256", "salt": salt.toBuf, "c": 100])
     msg    := scram.toAuthMsg
-    return TestAuthUser(user, msg.scheme, msg.params, scram.toSecret(pass))
+    return TestAuthUser(user, msg.scheme, msg.params, toSecret(scram, pass))
   }
 
   private AuthUser toHmacUser(Str user)
