@@ -28,6 +28,9 @@ abstract const class AxonFFI
   ** Field set
   abstract Obj? fieldSet(AxonContext cx, Obj? target, Str name, Expr rhs)
 
+  ** Dynamic get by name for the `->` operator on a Fantom object
+  abstract Obj? callTrap(AxonContext cx, Obj target, Str name)
+
   ** Coerce a Fantom value to the value Axon computes with:
   **   - Int, Float, Duration: Number
   **   - Enum: its Str key
@@ -120,6 +123,8 @@ const class FantomAxonFFI : AxonFFI
       return call(cx, slot, target, args)
     }
   }
+
+  override Obj? callTrap(AxonContext cx, Obj target, Str name) { toAxon(target.trap(name, null)) }
 
   override Obj? fieldSet(AxonContext cx, Obj? target, Str name, Expr rhs)
   {

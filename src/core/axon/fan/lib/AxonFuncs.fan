@@ -1275,7 +1275,8 @@ const class AxonFuncs
   ** Function for the `->` operator.  If the given value is a dict/comp,
   ** then get a value by name, or throw UnknownNameErr if name not mapped.
   ** If the value is a Ref, then perform a checked `readById`, then perform
-  ** the name lookup.
+  ** the name lookup.  If the context binds Axon to Fantom, then any
+  ** other object is asked with its own `trap` method.
   **
   ** The trap function maybe be accessed using the `->` shortcut operator:
   **
@@ -1286,7 +1287,9 @@ const class AxonFuncs
   {
     if (val is Dict)  return ((Dict)val).get(name) ?: throw trapErr(name)
     if (val is Comp)  return ((Comp)val).trap(name, null)
-    if (val is Ref) return (AxonContext.cur.deref(val) ?: throw UnknownRecErr(val.toStr)).get(name) ?: throw trapErr(name)
+    cx := AxonContext.cur
+    if (val is Ref) return (cx.deref(val) ?: throw UnknownRecErr(val.toStr)).get(name) ?: throw trapErr(name)
+    if (val != null && cx.ffi != null) return cx.ffi.callTrap(cx, val, name)
     throw argTypeErr("trap", "val", "Dict, Comp, or Ref", val)
   }
 

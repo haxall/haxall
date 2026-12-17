@@ -52,6 +52,10 @@ class FantomTest : HaystackTest
     verifyEval(Str<|FantomEx.sx|>, "static field")
     verifyEval(Str<|testAxon::FantomEx.sx|>, "static field")
 
+    // trap operator calls trap on a Fantom object
+    verifyEval(Str<|FantomEx("hi")->ctor|>, "make2 hi")
+    verifyEval(Str<|Date.fromStr("2024-04-21")->year|>, n(2024))
+
     // constructor overloading
     verifyEval(Str<|FantomEx().ctor|>, "make" )
     verifyEval(Str<|FantomEx("hi").ctor|>, "make2 hi")
