@@ -147,7 +147,7 @@ class RdfExporter : Exporter
   {
     libraries := ns.libs.dup
     if (!libraries.contains(lib)) libraries.add(lib)
-    RdfRecordFitting.recordDefinitions(libraries)
+    RdfRecordFitting.recordSpecs(libraries)
       .findAll |s| { s.parent?.isQuery == true }
       .sort |a, b| { a.qname <=> b.qname }
       .each |member|
@@ -420,7 +420,7 @@ class RdfExporter : Exporter
     {
       libraries := ns.libs.dup
       if (!libraries.contains(curLib)) libraries.add(curLib)
-      inheritors := RdfRecordFitting.recordDefinitions(libraries)
+      inheritors := RdfRecordFitting.recordSpecs(libraries)
         .findAll |candidate| { inheritsFieldsFrom(candidate, type) }
         .sort |a, b| { a.qname <=> b.qname }
       w("[ sh:not [ sh:property [ sh:path sys:spec ; sh:in ( ")
@@ -517,7 +517,7 @@ class RdfExporter : Exporter
     {
       libs := ns.libs.dup
       if (!libs.contains(curLib)) libs.add(curLib)
-      RdfRecordFitting.recordDefinitions(libs).each |s|
+      RdfRecordFitting.recordSpecs(libs).each |s|
       {
         if (s.isEnum) return
         declarations := instanceSlotDeclarations(s, slot.name, libs)
@@ -635,7 +635,7 @@ class RdfExporter : Exporter
         libraries := ns.libs.dup
         if (!libraries.contains(curLib)) libraries.add(curLib)
         target := slot.of
-        members := RdfRecordFitting.recordDefinitions(libraries).findAll |candidate|
+        members := RdfRecordFitting.recordSpecs(libraries).findAll |candidate|
           { candidate.parent?.isQuery == true && candidate.fits(target) &&
             !RdfRecordFitting.hasNominalClassPath(candidate, target) }
         if (!members.isEmpty)
@@ -965,7 +965,7 @@ class RdfExporter : Exporter
     if (!libs.contains(curLib)) libs.add(curLib)
     anchor := owner.isSugar ? owner.sugar.anchor : owner
     explicitTargets := owner.qname == explicitResultType?.qname
-    candidates := RdfRecordFitting.recordDefinitions(libs)
+    candidates := RdfRecordFitting.recordSpecs(libs)
     if (!explicitTargets) candidates = candidates.findAll |s| { s.isa(anchor) }
     presenceByName := Str:Str[:]
     matches := members.map |member->Str|
@@ -978,8 +978,8 @@ class RdfExporter : Exporter
           if (name == "spec") return "[ sh:property [ sh:path sys:spec ; sh:minCount 1 ] ]"
           owners := RdfRecordFitting.choiceOwners(ns, candidates, libs, name, explicitTargets || owner.isSugar, explicitTargets ? anchor : null).map |s->Str| { qnameToUri(s.qname) }.sort
           path := "<" + tagIri(name) + ">"
-          stored := RdfRecordFitting.concreteStoredOwners(ns, libs, name).map |s->Str| { qnameToUri(s.qname) }.sort
-          return "[ " + RdfRecordFitting.storedPresence(path, owners, stored) + " ]"
+          stored := RdfRecordFitting.storedSlotOwners(ns, libs, name).map |s->Str| { qnameToUri(s.qname) }.sort
+          return "[ " + RdfRecordFitting.storedPresenceShape(path, owners, stored) + " ]"
         }
       }
       return fields.size == 1 ? fields.first : "[ sh:and ( " + fields.join(" ") + " ) ]"
@@ -1101,7 +1101,7 @@ class RdfExporter : Exporter
     predicate := "sh:class " + qnameToUri("sys::Dict")
     libs := ns.libs.dup
     if (!libs.contains(curLib)) libs.add(curLib)
-    unions := RdfRecordFitting.recordDefinitions(libs)
+    unions := RdfRecordFitting.recordSpecs(libs)
       .findAll |s| { s.base?.qname == "sys::Or" && RdfRecordFitting.isRecordType(s) }
       .sort |a, b| { a.qname <=> b.qname }
     if (unions.isEmpty) return predicate

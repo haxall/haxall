@@ -8,73 +8,99 @@ internal class RdfRecordFitting
 {
   new make(Namespace ns, Lib lib)
   {
-    RdfExporter.checkNamespacePrefixes(ns)
-    RdfExporter.checkLibraryPrefix(lib.name)
     this.ns = ns
-    this.lib = lib
-    addLibrary(lib)
-  }
-
-  private Void addLibrary(Lib library)
-  {
-    previous := libraries[library.name]
-    if (previous != null)
-    {
-      if (previous.version != library.version) throw ArgErr("Conflicting library versions: ${library.name}")
-      return
-    }
-    libraries[library.name] = library
-    library.depends.each |dep| { addLibrary(ns.lib(dep.name)) }
+    // Include downstream types and a temporary library that isn't installed yet.
+    this.libraries = ns.libs.dup
+    if (!libraries.contains(lib)) libraries.add(lib)
   }
 
   ** SHACL Core fitting predicate; this does not validate the target's fields.
   internal Str fittingShape(Spec target)
   {
-    // A dependency's Ref or inline shape can be applied to downstream records.
-    nominal := fittingClasses(matchingClassIris(target))
+    definitions := recordSpecs(libraries)
+    nominal := classConstraint(definitions.findAll |s| { s.fits(target) })
     if (!target.isSugar) return nominal
-    sugar := resolveSugar(target)
-    structural := [fittingClasses(sugar.anchorClassIris)]
-    sugar.constraints.each |constraint|
+
+    sugar := target.sugar
+    anchors := definitions.findAll |s| { s.isa(sugar.anchor) }
+    structural := [classConstraint(anchors)]
+    candidates := anchors
+    entity := ns.spec("sys::Entity")
+    if (anchors.contains(entity) && !entity.fits(target))
     {
-      path := iriToken(constraint.storedTagIri)
-      switch (constraint.kind)
-      {
-        case RdfSugarValueKind.markerPresence:
-          marker := iriToken(RdfExporter.rdfNamespace + "hasMarker")
-          structural.add("sh:property [ sh:path $marker ; sh:hasValue $path ]")
-        case RdfSugarValueKind.presence:
-          owners := constraint.choiceOwnerIris.map |id->Str| { iriToken(id) }
-          stored := constraint.storedOwnerIris.map |id->Str| { iriToken(id) }
-          structural.add(storedPresence(path, owners, stored))
-        case RdfSugarValueKind.string:
-          literal := RdfExporter.stringLiteral(constraint.value)
-          structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:in ( $literal ${literal}^^<http://www.w3.org/2001/XMLSchema#string> ) ] ; sh:qualifiedMinCount 1 ]")
-        case RdfSugarValueKind.enumKey:
-          literal := RdfExporter.stringLiteral(constraint.value)
-          datatype := iriToken(constraint.enumIri)
-          structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:in ( $literal ${literal}^^<http://www.w3.org/2001/XMLSchema#string> ${literal}^^$datatype ) ] ; sh:qualifiedMinCount 1 ]")
-        case RdfSugarValueKind.boolean:
-          structural.add("sh:property [ sh:path $path ; sh:hasValue $constraint.value ]")
-        case RdfSugarValueKind.integer:
-          structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:or ( [ sh:datatype <http://www.w3.org/2001/XMLSchema#integer> ] [ sh:datatype <http://www.w3.org/2001/XMLSchema#double> ] ) ; sh:minInclusive $constraint.value ; sh:maxInclusive $constraint.value ] ; sh:qualifiedMinCount 1 ]")
-        case RdfSugarValueKind.number:
-          structural.add(exactNumberShape(path, constraint.value.toStr))
-        case RdfSugarValueKind.quantity:
-          quantity := (RdfQuantityInvariant)constraint.value
-          unit := iriToken(quantity.unitIri)
-          name := ""
-          if (quantity.unitName != null)
-          {
-            literal := RdfExporter.stringLiteral(quantity.unitName)
-            name = " ; sh:property [ sh:path <http://xeto.dev/rdf#unitName> ; sh:qualifiedValueShape [ sh:in ( $literal ${literal}^^<http://www.w3.org/2001/XMLSchema#string> ) ] ; sh:qualifiedMinCount 1 ]"
-          }
-          numeric := exactNumberShape("<http://qudt.org/schema/qudt/numericValue>", quantity.magnitude.toStr)
-          structural.add("sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:property [ sh:path <http://qudt.org/schema/qudt/unit> ; sh:hasValue $unit ]$name ; $numeric ] ; sh:qualifiedMinCount 1 ]")
-        default: throw UnsupportedErr("Unsupported sugar value kind")
-      }
+      // Every lookup record carries sys:Entity, even outside the anchor classes.
+      lookupTypes := definitions.findAll |s| { isRecordType(s) }
+      candidates = anchors.dup.addAll(lookupTypes).unique
+    }
+    // Nominal matches bypass the structural field tests.
+    candidates = candidates.exclude |s| { s.fits(target) }
+    sugar.constraints.each |slot, name|
+    {
+      path := iriToken(RdfExporter.tagIri(name))
+      structural.add(slot.isMarker ? presenceShape(path, name, candidates) : invariantShape(path, slot))
     }
     return "sh:or ( [ $nominal ] [ " + structural.join(" ; ") + " ] )"
+  }
+
+  private static Str classConstraint(Spec[] classes)
+  {
+    if (classes.isEmpty) return "sh:in ()"
+    return "sh:or ( " + specIriTerms(classes).map |term->Str| { "[ sh:class $term ]" }.join(" ") + " )"
+  }
+
+  private Str presenceShape(Str path, Str name, Spec[] candidates)
+  {
+    if (isMarkerOnly(name, candidates))
+    {
+      marker := iriToken(RdfExporter.rdfNamespace + "hasMarker")
+      return "sh:property [ sh:path $marker ; sh:hasValue $path ]"
+    }
+    if (candidates.isEmpty) return storedPresenceShape(path, Str[,], Str[,])
+    owners := choiceOwners(ns, candidates, libraries, name, true)
+    stored := storedSlotOwners(ns, libraries, name, candidates)
+    return storedPresenceShape(path, specIriTerms(owners), specIriTerms(stored))
+  }
+
+  private static Str invariantShape(Str path, Spec slot)
+  {
+    value := slot.meta["val"]
+    if (RdfExporter.isLiteralEnum(slot.type))
+      return stringShape(path, (value as Scalar)?.val ?: value.toStr, slot.type)
+
+    switch (slot.type.qname)
+    {
+      case "sys::Str": return stringShape(path, value)
+      case "sys::Bool": return "sh:property [ sh:path $path ; sh:hasValue $value ]"
+      case "sys::Int":
+        return "sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:or ( [ sh:datatype <http://www.w3.org/2001/XMLSchema#integer> ] [ sh:datatype <http://www.w3.org/2001/XMLSchema#double> ] ) ; sh:minInclusive $value ; sh:maxInclusive $value ] ; sh:qualifiedMinCount 1 ]"
+      case "sys::Number":
+        number := value as Number
+        if (number == null || number.isSpecial)
+          throw UnsupportedErr("${slot.qname}: sugar invariant requires a finite Number")
+        if (number.unit == null) return exactNumberShape(path, number.toStr)
+        return quantityShape(path, number)
+      default: throw UnsupportedErr("${slot.qname}: sugar invariant requires Str, Bool, Int, or finite Number")
+    }
+  }
+
+  private static Str stringShape(Str path, Str value, Spec? enumType := null)
+  {
+    literal := RdfExporter.stringLiteral(value)
+    typed := enumType == null ? "" : " ${literal}^^${iriToken(specIri(enumType))}"
+    return "sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:in ( $literal ${literal}^^<http://www.w3.org/2001/XMLSchema#string>$typed ) ] ; sh:qualifiedMinCount 1 ]"
+  }
+
+  private static Str quantityShape(Str path, Number number)
+  {
+    mappings := RdfQudtMap.load
+    term := mappings.unit(number.unit)
+    parts := term.split(':')
+    unit := iriToken(RdfExporter.vocabularyNamespaces.getChecked(parts.first) + parts.last)
+    name := ""
+    if (mappings.ambiguousUnitNames.containsKey(term))
+      name = " ; " + stringShape("<http://xeto.dev/rdf#unitName>", number.unit.name)
+    numeric := exactNumberShape("<http://qudt.org/schema/qudt/numericValue>", number.toFloat.toStr)
+    return "sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:property [ sh:path <http://qudt.org/schema/qudt/unit> ; sh:hasValue $unit ]$name ; $numeric ] ; sh:qualifiedMinCount 1 ]"
   }
 
   private static Str exactNumberShape(Str path, Str magnitude)
@@ -84,7 +110,7 @@ internal class RdfRecordFitting
     return "sh:property [ sh:path $path ; sh:qualifiedValueShape [ sh:datatype $datatype ; sh:minInclusive $bound ; sh:maxInclusive $bound ] ; sh:qualifiedMinCount 1 ]"
   }
 
-  internal static Str storedPresence(Str path, Str[] choiceOwnerTerms, Str[] storedOwnerTerms)
+  internal static Str storedPresenceShape(Str path, Str[] choiceOwnerTerms, Str[] storedOwnerTerms)
   {
     owners := choiceOwnerTerms.join(" ")
     computed := "sh:not [ sh:property [ sh:path rdf:type ; sh:qualifiedValueShape [ sh:in ( $owners ) ] ; sh:qualifiedMinCount 1 ] ]"
@@ -119,112 +145,24 @@ internal class RdfRecordFitting
     }
   }
 
-  internal static Spec[] concreteStoredOwners(Namespace ns, Lib[] libs, Str name, Spec[]? candidates := null)
+  internal static Spec[] storedSlotOwners(Namespace ns, Lib[] libs, Str name, Spec[]? candidates := null)
   {
     entity := RdfExporter.instanceSlotDeclarations(ns.spec("sys::Entity"), name, libs)
     if (entity.size != 1 || !entity.first.isGlobal || !entity.first.isChoice) return Spec[,]
-    return (candidates ?: recordDefinitions(libs)).findAll |s|
+    return (candidates ?: recordSpecs(libs)).findAll |s|
     {
       slots := RdfExporter.instanceSlotDeclarations(s, name, libs)
       return slots.size == 1 && !slots.first.isGlobal && !slots.first.isChoice
     }
   }
 
-  private static Str fittingClasses(Str[] classes)
-  {
-    if (classes.isEmpty) return "sh:in ()"
-    return "sh:or ( " + classes.dup.sort.map |c->Str| { "[ sh:class ${iriToken(c)} ]" }.join(" ") + " )"
-  }
-
-  private Lib[] activeLibraries()
-  {
-    libs := ns.libs.dup
-    if (!libs.contains(lib)) libs.add(lib)
-    return libs
-  }
-
-  private once Spec[] activeRecordDefinitions() { recordDefinitions(activeLibraries) }
-
-  private Str[] matchingClassIris(Spec target)
-  {
-    return activeRecordDefinitions.findAll |s| { s.fits(target) }.map |s->Str| { iri(s.qname) }.sort
-  }
-
-  private RdfSugarMatch resolveSugar(Spec target)
-  {
-    sugar := target.sugar
-    anchors := Str[,]
-    candidates := activeRecordDefinitions.findAll |s| { s.isa(sugar.anchor) }
-    candidates.each |s| { anchors.add(iri(s.qname)) }
-    activeLibs := activeLibraries
-    entity := ns.spec("sys::Entity")
-    includesLookup := candidates.contains(entity) && !entity.fits(target)
-    structural := candidates
-    if (includesLookup)
-    {
-      // Every lookup record carries sys:Entity, even outside the emitted class list.
-      lookupTypes := activeRecordDefinitions.findAll |s| { isRecordType(s) }
-      structural = candidates.dup.addAll(lookupTypes).unique
-    }
-    // Only classes in the compiled nominal branch can skip the presence test.
-    structural = structural.exclude |s| { s.fits(target) }
-    constraints := RdfSugarConstraint[,]
-    sugar.constraints.each |slot, name|
-    {
-      value := slot.meta["val"]
-      kind := RdfSugarValueKind.presence
-      Str? enumIri
-      if (RdfExporter.isLiteralEnum(slot.type))
-      {
-        kind = RdfSugarValueKind.enumKey
-        enumIri = iri(slot.type.qname)
-        value = (value as Scalar)?.val ?: value.toStr
-      }
-      else if (!slot.isMarker)
-      {
-        switch (slot.type.qname)
-        {
-          case "sys::Str": kind = RdfSugarValueKind.string
-          case "sys::Bool": kind = RdfSugarValueKind.boolean
-          case "sys::Int": kind = RdfSugarValueKind.integer
-          case "sys::Number": kind = RdfSugarValueKind.number
-          default: throw UnsupportedErr("${slot.qname}: sugar invariant requires Str, Bool, Int, or finite Number")
-        }
-      }
-      if (kind == RdfSugarValueKind.number)
-      {
-        number := value as Number
-        if (number == null || number.isSpecial)
-          throw UnsupportedErr("${slot.qname}: sugar invariant requires a finite Number")
-        if (number.unit != null)
-        {
-          kind = RdfSugarValueKind.quantity
-          value = RdfQuantityInvariant(number.toFloat, number.unit)
-        }
-      }
-      owners := Str[,]
-      stored := Str[,]
-      if (kind == RdfSugarValueKind.presence)
-      {
-        if (isMarkerOnly(name, structural, activeLibs)) kind = RdfSugarValueKind.markerPresence
-        else if (!structural.isEmpty)
-        {
-          owners = choiceOwners(ns, structural, activeLibs, name, true).map |s->Str| { iri(s.qname) }.sort
-          stored = concreteStoredOwners(ns, activeLibs, name, structural).map |s->Str| { iri(s.qname) }.sort
-        }
-      }
-      constraints.add(RdfSugarConstraint(RdfExporter.tagIri(name), kind, value, enumIri, owners, stored))
-    }
-    return RdfSugarMatch(anchors.sort, constraints)
-  }
-
-  private Bool isMarkerOnly(Str name, Spec[] candidates, Lib[] libs)
+  private Bool isMarkerOnly(Str name, Spec[] candidates)
   {
     if (name == "id" || name == "spec") return false
-    ambiguousOnEntity := storedFieldDeclarations(ns, ns.spec("sys::Entity"), name, libs).size > 1
+    ambiguousOnEntity := storedFieldDeclarations(ns, ns.spec("sys::Entity"), name, libraries).size > 1
     return candidates.all |s|
     {
-      declarations := storedFieldDeclarations(ns, s, name, libs)
+      declarations := storedFieldDeclarations(ns, s, name, libraries)
       return declarations.size == 1 && declarations.first.type.isMarker &&
         (!declarations.first.isGlobal || !ambiguousOnEntity)
     }
@@ -260,7 +198,7 @@ internal class RdfRecordFitting
   }
 
   ** Include named Query members when computing record type relationships.
-  internal static Spec[] recordDefinitions(Lib[] libraries)
+  internal static Spec[] recordSpecs(Lib[] libraries)
   {
     definitions := Str:Spec[:]
     libraries.each |library|
@@ -280,73 +218,25 @@ internal class RdfRecordFitting
     return definitions.vals
   }
 
-  internal static Str iriToken(Str iri)
+  private static Str iriToken(Str iri)
   {
     if (!iri.contains(":") || iri.any |ch| { ch <= 32 || "<>\"{}|^`\\".containsChar(ch) })
       throw ArgErr("Invalid RDF IRI: $iri")
     return "<$iri>"
   }
 
-  private Str iri(Str qname)
+  private static Str[] specIriTerms(Spec[] specs)
   {
-    sep := qname.index("::") ?: throw ArgErr("Expected qualified name: $qname")
-    name := qname[0..<sep]
-    library := libraries[name] ?: ns.lib(name)
-    local := Uri.encodeToken(qname[sep+2..-1], Uri.sectionFrag)
-    return "${RdfExporter.libUri(library)}#$local"
+    return specs.map |s->Str| { specIri(s) }.sort.map |id->Str| { iriToken(id) }
+  }
+
+  private static Str specIri(Spec spec)
+  {
+    // Keep the full path for named Query members.
+    local := XetoUtil.qnameToName(spec.qname) ?: throw ArgErr("Expected qualified name: $spec.qname")
+    return "${RdfExporter.libUri(spec.lib)}#${Uri.encodeToken(local, Uri.sectionFrag)}"
   }
 
   private Namespace ns
-  private Lib lib
-  private Str:Lib libraries := [:]
-}
-
-** Structural alternatives to type membership.
-internal const class RdfSugarMatch
-{
-  internal new make(Str[] anchors, RdfSugarConstraint[] constraints)
-  {
-    this.anchorClassIris = anchors.toImmutable
-    this.constraints = constraints.toImmutable
-  }
-  const Str[] anchorClassIris
-  const RdfSugarConstraint[] constraints
-}
-
-internal const class RdfSugarConstraint
-{
-  internal new make(Str storedTagIri, RdfSugarValueKind kind, Obj? value, Str? enumIri, Str[] choiceOwnerIris, Str[] storedOwnerIris)
-  {
-    this.choiceOwnerIris = choiceOwnerIris.toImmutable
-    this.storedOwnerIris = storedOwnerIris.toImmutable
-    this.storedTagIri = storedTagIri
-    this.kind = kind
-    this.enumIri = enumIri
-    this.value = value
-  }
-  const Str[] choiceOwnerIris
-  const Str[] storedOwnerIris
-  const Str storedTagIri
-  const Str? enumIri
-  const RdfSugarValueKind kind
-  const Obj? value
-}
-
-internal enum class RdfSugarValueKind { presence, markerPresence, string, enumKey, boolean, integer, number, quantity }
-
-internal const class RdfQuantityInvariant
-{
-  new make(Float magnitude, Unit unit)
-  {
-    this.magnitude = magnitude
-    mappings := RdfQudtMap.load
-    term := mappings.unit(unit)
-    parts := term.split(':')
-    unitIri = RdfExporter.vocabularyNamespaces.getChecked(parts.first) + parts.last
-    unitName = mappings.ambiguousUnitNames.containsKey(term) ? unit.name : null
-  }
-
-  const Float magnitude
-  const Str unitIri
-  const Str? unitName
+  private Lib[] libraries
 }
