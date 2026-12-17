@@ -116,6 +116,12 @@ class HxFuncsTest : HxTest
     verifyEval("findFive()->qname", "proj::five")
     verifyEval("findDan()", d)
     verifyEval("allOld()", toGrid([c, d]))
+
+    // evalOrReadAll
+    cx := makeContext
+    verifyEq(cx.evalOrReadAll("3 + 4"), n(7))
+    verifyEq(cx.evalOrReadAll("x: 3\ny: 4\nx + y"), n(7))
+    verifyDictsEq(cx.evalOrReadAll("old")->toRows, [c, d], false)
   }
 
 //////////////////////////////////////////////////////////////////////////

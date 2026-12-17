@@ -275,8 +275,10 @@ class Context : AxonContext, FolioContext, PiContext
 //////////////////////////////////////////////////////////////////////////
 
   ** Evaluate an expression or if a filter then readAll convenience
-  @NoDoc override Obj? evalOrReadAll(Str src)
+  @NoDoc final override Obj? evalOrReadAll(Str src)
   {
+    // multi-line is an implicit do/end block
+    if (src.contains("\n")) src = "(() => do\n$src\nend)()"
     expr := parse(src)
     filter := expr.evalToFilter(this, false)
     if (filter != null) return db.readAll(filter)
