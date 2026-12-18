@@ -181,11 +181,11 @@ const class FantomAxonFFI : AxonFFI
     // eagerly evaluate args
     args := argExprs.map |argExpr, i| { argExpr.eval(cx) }
 
-    // first pass: potential matches on arity without type/coerce checking
+    // first pass: public constructors that match on arity without type/coerce checking
     matches := Method[,]
     type.methods.each |m|
     {
-      if (m.isCtor && isPotentialCtorMatch(m, args)) matches.add(m)
+      if (m.isCtor && m.isPublic && isPotentialCtorMatch(m, args)) matches.add(m)
     }
 
     // if we found more than one, then filter ones that match based on types

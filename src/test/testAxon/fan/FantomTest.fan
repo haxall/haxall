@@ -267,6 +267,10 @@ class FantomEx
   new make4(Int x, Duration y, Int z := 99) { ctor = "make4 $x $y $z" }
   new make5(Date x, Date y, Str? z := null) { ctor = "make5 $x $y $z" }
 
+  // only public constructors are matched
+  private new makePrivate(Str s) { ctor = "private $s" }
+  internal new makeInternal(Number n) { ctor = "internal $n" }
+
   const Str ctor
   Str foo  := "foo!"
   Str bar() { "bar!" }
