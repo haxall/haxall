@@ -17,8 +17,7 @@ User: Entity {
   // User display name
   dis: Str?
 
-  // Indicates the fundamental permissions and access rights the user has.
-  // See [docSkySpark](hx.doc.skyspark::Security#users)
+  // Role of the user.  See [hx.doc.haxall::Security#roles]
   userRole: UserRole
 
   // User email address
@@ -29,10 +28,12 @@ User: Entity {
 
   // Marker used to disable the user account
   disabled: Marker?
+
+  // Date the user account is disabled
+  expires: Date?
 }
 
-// Indicates what permissions and access rights the user has.
-// See [docSkySpark](hx.doc.skyspark::Security#users)
+// Role of a user.  See [hx.doc.haxall::Security#roles]
 UserRole: Enum {
   op     // the user is an operator
   admin  // the user is an administrator

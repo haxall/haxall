@@ -17,6 +17,7 @@
 - [Observables](Observables.md): Observable subscription subsystem
 - [Watches](Watches.md): Subscription to record changes
 - [Crypto](Crypto.md): Help on managing keys and trusted certificates
+- [Security](Security.md): Users and roles
 
 # Axon
 

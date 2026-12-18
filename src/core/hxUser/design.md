@@ -13,6 +13,18 @@ The prefs of a user are one xeto dict in "/user/{username}/prefs.xeto"
 of the file system.  The `/user/` mount allows only the owner and su,
 so the funcs need no access checks of their own.
 
+## Security
+
+Users are recs in the runtime folio, and an admin can commit any rec.
+So an admin can add and edit users, set any password, and change any
+`userRole`.  We don't guard user recs: admin equals su, and op is the
+only boundary.  A platform that needs a real su boundary uses its own
+ext that stores users outside the project database.
+
+A disabled or expired user cannot login.  `UserExt.login` is the one
+place a session is opened, so the check is there.  The commit observer
+closes the sessions of a user when its rec is disabled or removed.
+
 ## Imports
 
 Each runtime may swap in its own ext for `hx.user`, such as

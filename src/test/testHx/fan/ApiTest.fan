@@ -108,6 +108,7 @@ abstract class ApiTest : HxTest
     verifyAuthBadHeaderJson
     verifyAuthChallengeNotJson
     verifySessionErr
+    verifyDisabledUsers
   }
 
   Void cleanup()
@@ -308,6 +309,28 @@ abstract class ApiTest : HxTest
     verifyEq(wc.resHeaders["Session-Err"], err)
     wc.close
     trace(wc, null, null)
+  }
+
+  ** Disabled and expired users cannot login
+  Void verifyDisabledUsers()
+  {
+    // SkySpark users are not in the proj database
+    if (sys.info.type.isSkySpark) return
+
+    addUser("dan", "d-secret", ["userRole":"op"])
+    verifyDisabled(["disabled":m],                ["disabled":None.val])
+    verifyDisabled(["expires":Date.today],        ["expires":Date.today + 1day])
+    verifyDisabled(["expires":Date.today - 1day], ["expires":None.val])
+  }
+
+  ** Verify login fails with the off tags and works again with the on tags
+  private Void verifyDisabled(Str:Obj off, Str:Obj on)
+  {
+    authOk("dan", "d-secret").close
+    commit(sys.user.read("dan").meta, off)
+    authFail("dan", "d-secret")
+    commit(sys.user.read("dan").meta, on)
+    authOk("dan", "d-secret").close
   }
 
   private Client auth(Str user, Str pass)

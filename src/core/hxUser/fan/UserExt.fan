@@ -105,6 +105,9 @@ const class UserExt : ExtObj, IUserExt
   ** Open a new session for given user account
   internal UserSession login(WebReq req, WebRes res, HxUser user)
   {
+    // don't allow disabled users to login
+    if (user.isDisabled) throw AuthErr("User disabled: $user")
+
     log.info("Login: $user.username")
     session := sessions.open(user)
     addSessionCookie(req, res, session)
