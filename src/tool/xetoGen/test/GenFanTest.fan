@@ -892,7 +892,7 @@ class GenFanTest : Test
   }
 
   ** An interface has the comp shape: fields backed by get/set,
-  ** with its func slots left to hand-written methods
+  ** and a stub for each func slot
   Void testInterface()
   {
     xeto := [
@@ -922,6 +922,8 @@ class GenFanTest : Test
       "",
       "  ** Slot b",
       "  @Gen virtual Int? b { get {get(\"b\")} set {setUnchecked(\"b\", it)} }",
+      "",
+      "  @Gen Str c() { call(\"c\") }",
       "}",
       ].join("\n")
     verifyEq(genTemp(xeto, src), expect)
@@ -981,6 +983,81 @@ class GenFanTest : Test
       "}",
       ]
     verifyGen(src, src)
+  }
+
+  ** Funcs of an interface are stubbed as a call by name; a callback,
+  ** an event and an inherited func have no stub
+  Void testMethodStubs()
+  {
+    xeto := [
+      "TestBase: Interface {",
+      "  // Selected ids",
+      "  selected: Func { returns: List? <of:Str> }",
+      "",
+      "  // Pick an item",
+      "  pick: Func <nodoc> { id: Str, count: Int?, returns: Str }",
+      "",
+      "  // Reset the state",
+      "  reset: Func { returns: None }",
+      "",
+      "  // Reserved name",
+      "  new: Func",
+      "",
+      "  // Callback",
+      "  onLoad: Func { id: Str }",
+      "",
+      "  // Event",
+      "  picked: Func { event: Dict, detail: Str }",
+      "}",
+      "",
+      "TestSub: TestBase {",
+      "  selected: Func <axon:\"[]\">",
+      "",
+      "  // Clear the items",
+      "  clear: Func",
+      "}",
+      ].join("\n")
+    src := [
+      "@Gen class TestBase",
+      "{",
+      "  ** stale",
+      "  @Gen Obj? selected() { call(\"wrong\") }",
+      "",
+      "  ** not a method any more",
+      "  @Gen Obj? gone() { call(\"gone\") }",
+      "",
+      "  protected virtual Obj? onLoad(Str id) { null }",
+      "}",
+      "",
+      "@Gen class TestSub : TestBase",
+      "{",
+      "}",
+      ]
+    expect := [
+      "@Gen class TestBase",
+      "{",
+      "  ** Selected ids",
+      "  @Gen Str[]? selected() { call(\"selected\") }",
+      "",
+      "  ** Pick an item",
+      "  @NoDoc @Gen Str pick(Str id, Int? count) { call(\"pick\", [\"id\":id, \"count\":count]) }",
+      "",
+      "  ** Reset the state",
+      "  @Gen Void reset() { call(\"reset\") }",
+      "",
+      "  ** Reserved name",
+      "  @Gen Obj? _new() { call(\"new\") }",
+      "",
+      "  protected virtual Obj? onLoad(Str id) { null }",
+      "}",
+      "",
+      "@Gen class TestSub : TestBase",
+      "{",
+      "  ** Clear the items",
+      "  @Gen Obj? clear() { call(\"clear\") }",
+      "}",
+      ]
+    verifyEq(genTemp(xeto, src.join("\n")), expect.join("\n"))
   }
 
   ** Generated output run thru the pipeline again is unchanged

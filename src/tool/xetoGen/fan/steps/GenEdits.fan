@@ -243,12 +243,26 @@ internal class GenEdits : Step
     // information; an optional marker generates a has check
     if (x.type.isMarker && !x.isMaybe) return true
 
-    // func slots are behavior implemented by hand-written methods
-    if ((t.kind.isComp || t.kind.isSettings) && x.isFunc) return true
+    // func slots are behavior implemented by hand-written methods,
+    // but the method of an interface is called thru a stub
+    if ((t.kind.isComp || t.kind.isSettings) && x.isFunc) return !isMethodStub(t, x)
     if (t.kind.isComp && !isGetterOnly(x) && XetoUtil.isCovariantOverride(x)) return true
     skip := t.gen.meta["skip"] as Str
     if (skip == null) return false
     return skip.split(',').contains(x.name)
+  }
+
+  ** Is a func slot a method of an interface to stub out with a call:
+  ** the func `foo` is the stub `foo`, and its body is `onFoo` or the
+  ** axon of the slot.  The spec that declares the func has the stub.
+  ** No stub for a callback named `onFoo`, an action, nor a func that
+  ** takes an event: those are not called by name.
+  private Bool isMethodStub(AType t, Spec x)
+  {
+    if (!t.kind.isComp || !t.spec.isInterface || isBaseSlot(x)) return false
+    n := x.name
+    if (n.size > 2 && n.startsWith("on") && n[2].isUpper) return false
+    return x.meta.missing("action") && x.func.params.first?.name != "event"
   }
 
   ** Does this slot override a slot inherited from the base.
@@ -304,6 +318,8 @@ internal class GenEdits : Step
     acc := specDoc(x, 2)
     if (t.kind.isSettings)
       acc.addAll(settingLines(t, x))
+    else if (x.isFunc)
+      acc.add("  " + methodStubSig(x))
     else if (!x.type.isMarker && existing != null && existing.isField)
       acc.addAll(fieldLines(t, x, existing))
     else
@@ -352,6 +368,20 @@ internal class GenEdits : Step
     j := line[0..<i].trimEnd.indexr(" ")
     if (j != null) lines[k] = line[0..j] + typeSig(x) + line[i-1..-1]
     return lines
+  }
+
+  ** Method stub of an interface func calls the func by name with
+  ** its params by name
+  private Str methodStubSig(Spec x)
+  {
+    params := x.func.params
+    s := StrBuf()
+    if (x.has("nodoc")) s.add("@NoDoc ")
+    s.add("@Gen ").add(typeSig(x.func.returns)).add(" ").add(toFanName(x)).add("(")
+    s.add(params.join(", ") |p| { typeSig(p) + " " + p.name })
+    s.add(") { call(").add(x.name.toCode)
+    if (!params.isEmpty) s.add(", [").add(params.join(", ") |p| { p.name.toCode + ":" + p.name }).add("]")
+    return s.add(") }").toStr
   }
 
   ** Comp slots are fields backed by the comp get/set methods
