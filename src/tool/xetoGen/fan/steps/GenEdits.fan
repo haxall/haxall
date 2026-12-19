@@ -371,7 +371,7 @@ internal class GenEdits : Step
   }
 
   ** Method stub of an interface func calls the func by name with
-  ** its params by name
+  ** its params in order
   private Str methodStubSig(Spec x)
   {
     params := x.func.params
@@ -380,7 +380,7 @@ internal class GenEdits : Step
     s.add("@Gen ").add(typeSig(x.func.returns)).add(" ").add(toFanName(x)).add("(")
     s.add(params.join(", ") |p| { typeSig(p) + " " + p.name })
     s.add(") { call(").add(x.name.toCode)
-    if (!params.isEmpty) s.add(", [").add(params.join(", ") |p| { p.name.toCode + ":" + p.name }).add("]")
+    if (!params.isEmpty) s.add(", [").add(params.join(", ") |p| { p.name }).add("]")
     return s.add(") }").toStr
   }
 

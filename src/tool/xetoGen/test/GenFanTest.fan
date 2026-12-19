@@ -1040,7 +1040,7 @@ class GenFanTest : Test
       "  @Gen Str[]? selected() { call(\"selected\") }",
       "",
       "  ** Pick an item",
-      "  @NoDoc @Gen Str pick(Str id, Int? count) { call(\"pick\", [\"id\":id, \"count\":count]) }",
+      "  @NoDoc @Gen Str pick(Str id, Int? count) { call(\"pick\", [id, count]) }",
       "",
       "  ** Reset the state",
       "  @Gen Void reset() { call(\"reset\") }",
