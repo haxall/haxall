@@ -213,6 +213,9 @@ the Axon ends itself:
 set, installed on the context as `AxonContext.ffi`.  `FantomAxonFFI`
 is the one implementation.
 
+- **a private slot is for Fantom only**: a call, get, set or trap of
+  one is an error.  Axon has no caller class, so `internal` and
+  `protected` are not checked
 - **`toAxon` and `toFantom` are the only coercion rules**, and every
   value which crosses goes thru them: the result of a call or field,
   an argument, a field set, and a host such as sketch handing a

@@ -85,7 +85,7 @@ const class FantomAxonFFI : AxonFFI
     }
 
     // static field/method
-    slot := type.slot(name)
+    slot := check(type.slot(name))
     if (slot.isField)
     {
       return get(slot, null)
@@ -100,6 +100,7 @@ const class FantomAxonFFI : AxonFFI
   {
     // lookup Fantom slot
     if (target == null) throw NullErr("Dot call on null target: $name")
+    if (name == "trap" && args.size == 1) return callTrap(cx, target, args[0].eval(cx))
     slot := target.typeof.slot(name, false)
 
     // if Fantom slot is null, then try as comp
@@ -114,6 +115,7 @@ const class FantomAxonFFI : AxonFFI
     }
 
     // field or method
+    check(slot)
     if (slot.isField)
     {
       if (args.isEmpty)
@@ -127,7 +129,12 @@ const class FantomAxonFFI : AxonFFI
     }
   }
 
-  override Obj? callTrap(AxonContext cx, Obj target, Str name) { toAxon(target.trap(name, null)) }
+  override Obj? callTrap(AxonContext cx, Obj target, Str name)
+  {
+    slot := target.typeof.slot(name, false)
+    if (slot != null) check(slot)
+    return toAxon(target.trap(name, null))
+  }
 
   override Str enumKey(TopName target, Str item)
   {
@@ -160,10 +167,18 @@ const class FantomAxonFFI : AxonFFI
     }
 
     // handle as fantom field
+    check(field)
     if (field.isConst) throw Err("Field is const: $field")
     val := coerceToFantom(cx, rhs, field.type)
     field.set(target, val)
     return val
+  }
+
+  ** A private slot is for Fantom only
+  private static Slot check(Slot slot)
+  {
+    if (slot.isPrivate) throw Err("Slot is private: $slot.qname")
+    return slot
   }
 
   private Obj? get(Field f, Obj? target)

@@ -116,6 +116,17 @@ class FantomTest : HaystackTest
     verifyErr(ParseErr#) { eval(Str<|FantomEx.day("bad")|>) }
     verifyErr(ParseErr#) { eval(Str<|FantomEx.keyed("iconXs")|>) }
 
+    // a private slot is for Fantom only
+    verifyEval(Str<|FantomEx().internalField|>, "internal field")
+    verifyEval(Str<|FantomEx().internalMethod|>, "internal method")
+    verifyEval(Str<|FantomEx().protectedMethod|>, "protected method")
+    verifyEval(Str<|do x: FantomEx(); x.internalField = "set"; x.internalField; end|>, "set")
+    verifyPrivate(Str<|FantomEx().privField|>, "privField")
+    verifyPrivate(Str<|FantomEx().privMethod|>, "privMethod")
+    verifyPrivate(Str<|FantomEx.privStatic|>, "privStatic")
+    verifyPrivate(Str<|FantomEx()->privField|>, "privField")
+    verifyErr(EvalErr#) { eval(Str<|do x: FantomEx(); x.privField = "set"; end|>) }
+
     // functions
     verifyEval(Str<|FantomEx.fn0(()=>123)|>, n(123))
     verifyEval(Str<|FantomEx.fn1([1, 2, 3]) x => x + 100|>, Obj?[n(101), n(102), n(103)])
@@ -251,6 +262,11 @@ class FantomTest : HaystackTest
 // Utils
 //////////////////////////////////////////////////////////////////////////
 
+  Void verifyPrivate(Str expr, Str slot)
+  {
+    verifyErrMsg(Err#, "Slot is private: testAxon::FantomEx.$slot") { eval(expr) }
+  }
+
   Void verifyEval(Str expr, Obj? expect)
   {
     actual := eval(expr)
@@ -294,6 +310,14 @@ class FantomEx
   FantomExEnum key := FantomExEnum.def
   static Weekday day(Weekday x) { x }
   static FantomExEnum keyed(FantomExEnum x) { x }
+
+  // a private slot is not called from Axon; internal and protected are
+  private Str privField := "private field"
+  private Str privMethod() { "private method" }
+  private static Str privStatic() { "private static" }
+  internal Str internalField := "internal field"
+  internal Str internalMethod() { "internal method" }
+  protected Str protectedMethod() { "protected method" }
 
   static Filter filter1(Filter x) { x }
 
