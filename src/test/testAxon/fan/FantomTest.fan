@@ -100,6 +100,18 @@ class FantomTest : HaystackTest
     verifyEval(Str<|FantomEx.keyed("icon-xs")|>, "icon-xs")
     verifyEval(Str<|FantomEx.keyed(FantomExEnum.def)|>, "default")
     verifyEval(Str<|do x: FantomEx(); x.weekday = "fri"; x.weekday; end|>, "fri")
+
+    // switch pattern on a Fantom enum with no spec
+    verifyEval(Str<|switch (Weekday.tue) case Weekday.mon => 1 case Weekday.tue => 2 end|>, n(2))
+    verifyEval(Str<|switch ("wed") case Weekday.mon or Weekday.wed => 1 default => 0 end|>, n(1))
+    verifyEval(Str<|switch ("bogus") case Weekday.mon => 1 default => 0 end|>, n(0))
+    verifyEval(Str<|switch (3) case Weekday.mon => 1 default => 0 end|>, n(0))
+    verifyEval(Str<|switch (FantomExEnum.def) case FantomExEnum.sm => 1 case FantomExEnum.def => 2 end|>, n(2))
+    verifyEval(Str<|switch ("def") case FantomExEnum.def => 1 default => 0 end|>, n(0))
+    verifyEval(Str<|switch (FantomEx().weekday) case testAxon::FantomExEnum.sm => 1 case sys::Weekday.mon => 2 end|>, n(2))
+    verifyErr(UnknownSlotErr#) { eval(Str<|switch ("mon") case Weekday.bogus => 1 end|>) }
+    verifyErrMsg(Err#, "Not enum type: testAxon::FantomEx") { eval(Str<|switch ("mon") case FantomEx.sx => 1 end|>) }
+    verifyErr(UnknownTypeErr#) { eval(Str<|switch ("mon") case Bogus.mon => 1 end|>) }
     verifyEval(Str<|do x: FantomEx(); x.key = "icon-xs"; x.key; end|>, "icon-xs")
     verifyErr(ParseErr#) { eval(Str<|FantomEx.day("bad")|>) }
     verifyErr(ParseErr#) { eval(Str<|FantomEx.keyed("iconXs")|>) }

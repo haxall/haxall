@@ -31,6 +31,9 @@ abstract const class AxonFFI
   ** Dynamic get by name for the `->` operator on a Fantom object
   abstract Obj? callTrap(AxonContext cx, Obj target, Str name)
 
+  ** Key of a Fantom enum item for a switch pattern such as `Weekday.tue`
+  abstract Str enumKey(TopName target, Str item)
+
   ** Coerce a Fantom value to the value Axon computes with:
   **   - Int, Float, Duration: Number
   **   - Enum: its Str key
@@ -125,6 +128,13 @@ const class FantomAxonFFI : AxonFFI
   }
 
   override Obj? callTrap(AxonContext cx, Obj target, Str name) { toAxon(target.trap(name, null)) }
+
+  override Str enumKey(TopName target, Str item)
+  {
+    type := resolve(target)
+    if (!type.fits(Enum#)) throw Err("Not enum type: $type")
+    return coerceFromFantom(type.field(item).get)
+  }
 
   override Obj? fieldSet(AxonContext cx, Obj? target, Str name, Expr rhs)
   {

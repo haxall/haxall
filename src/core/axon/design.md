@@ -223,7 +223,9 @@ is the one implementation.
 - **an enum is its `Str` key**: the `KeyedEnum.key` or else the name
   out, and the key back to the enum when the param or field is typed
   as one.  So `Weekday.tue == "tue"`, and a `switch` case
-  `CurStatus.fault` matches it as it does any key
+  `CurStatus.fault` matches it as it does any key.  A case that names
+  no spec, such as `Weekday.tue`, is a Fantom enum: the FFI gives the
+  key by `enumKey`
 - **a func becomes a Fantom `Func`** going in
 - coercion is by the declared type and not deep: an `Obj` param takes
   the value as is, and the items of a list are not converted

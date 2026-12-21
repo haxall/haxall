@@ -126,7 +126,8 @@ const class SpecPattern : Pattern
 
 **
 ** Matches enum item by its key: "CurStatus.ok".  The subject may be
-** the Str key or a Fantom value bound to the enum spec.
+** the Str key or a Fantom value bound to the enum spec.  A name with
+** no spec is a Fantom enum if the context has an FFI.
 **
 @NoDoc @Js
 const class EnumPattern : Pattern
@@ -152,7 +153,8 @@ const class EnumPattern : Pattern
 
   override Bool match(AxonContext cx, Obj? subject, AxonScope scope)
   {
-    Spec s := spec.eval(cx)
+    Spec? s := cx.resolveTop(spec, cx.ffi == null)
+    if (s == null) return XetoUtil.enumKey(subject) == cx.ffi.enumKey(spec, item)
     if (!s.isEnum) throw EvalErr("Not enum spec: $s", cx, loc)
     itemSpec := s.slot(item, false) ?: throw EvalErr("Unknown enum item: ${s}.$item", cx, loc)
     return enumItem(s, subject) === itemSpec && (subject is Str || cx.ns.fits(subject, s))
