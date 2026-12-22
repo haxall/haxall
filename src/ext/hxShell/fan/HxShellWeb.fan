@@ -54,7 +54,7 @@ const class HxShellWeb : ExtWeb
     env["main"]              = "hxShell::Shell.main"
     env["hxShell.api"]       = "/api/${cx.rt.name}/"
     env["hxShell.attestKey"] = cx.session.attestKey
-    env["hxShell.user"]      = ZincWriter.valToStr(cx.user.meta)
+    env["hxShell.user"]      = ZincWriter.valToStr(cx.user.clientMeta)
 
     res.headers["Content-Type"] = "text/html; charset=utf-8"
     out := res.out

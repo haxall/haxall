@@ -19,7 +19,9 @@ class UserFuncsTest : HxTest
   Void testCur()
   {
     alice := addUser("alice", "a-pass", ["userRole":"op"])
-    verifyDictEq(evalAs(alice, "userCur()"), alice.meta)
+    verifyEq(alice.meta.has("userAuth"), true)
+    verifyEq(alice.clientMeta.has("userAuth"), false)
+    verifyDictEq(evalAs(alice, "userCur()"), alice.clientMeta)
   }
 
   @HxTestProj

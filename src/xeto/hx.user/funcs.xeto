@@ -8,7 +8,7 @@
 
 +Funcs {
 
-  // Read user rec Dict for current session user
+  // Read user rec Dict for current session user without the password hash
   userCur: Func { returns: Dict }
 
   // Read the prefs of the current user, or an empty dict if there

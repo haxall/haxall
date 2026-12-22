@@ -13,6 +13,7 @@
 
 using concurrent
 using xeto
+using haystack
 using folio
 
 **
@@ -29,6 +30,9 @@ const mixin User
 
   ** User meta data as Haystack dict
   abstract Dict meta()
+
+  ** User meta that is safe to send to a client: no password hash or salt
+  @NoDoc Dict clientMeta() { Etc.dictRemove(meta, "userAuth") }
 
   ** Display string for user
   abstract Str dis()
