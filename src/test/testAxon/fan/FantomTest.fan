@@ -126,6 +126,9 @@ class FantomTest : HaystackTest
     verifyPrivate(Str<|FantomEx.privStatic|>, "privStatic")
     verifyPrivate(Str<|FantomEx()->privField|>, "privField")
     verifyErr(EvalErr#) { eval(Str<|do x: FantomEx(); x.privField = "set"; end|>) }
+    verifyEval(Str<|FantomEx().privSetter|>, "priv setter")
+    verifyEval(Str<|do x: FantomEx(); x.internalSetter = "set"; x.internalSetter; end|>, "set")
+    verifyErrMsg(EvalErr#, "sys::Err: Field setter is private: testAxon::FantomEx.privSetter") { eval(Str<|do x: FantomEx(); x.privSetter = "set"; end|>) }
 
     // functions
     verifyEval(Str<|FantomEx.fn0(()=>123)|>, n(123))
@@ -315,6 +318,8 @@ class FantomEx
   private Str privField := "private field"
   private Str privMethod() { "private method" }
   private static Str privStatic() { "private static" }
+  Str privSetter := "priv setter" { private set }
+  Str internalSetter := "internal setter" { internal set }
   internal Str internalField := "internal field"
   internal Str internalMethod() { "internal method" }
   protected Str protectedMethod() { "protected method" }
