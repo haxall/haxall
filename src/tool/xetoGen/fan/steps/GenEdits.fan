@@ -255,14 +255,14 @@ internal class GenEdits : Step
   ** Is a func slot a method of an interface to stub out with a call:
   ** the func `foo` is the stub `foo`, and its body is `onFoo` or the
   ** axon of the slot.  The spec that declares the func has the stub.
-  ** No stub for a callback named `onFoo`, an action, nor a func that
-  ** takes an event: those are not called by name.
+  ** No stub for a callback named `onFoo` nor a func that takes an
+  ** event: those are not called by name.
   private Bool isMethodStub(AType t, Spec x)
   {
     if (!t.kind.isComp || !t.spec.isInterface || isBaseSlot(x)) return false
     n := x.name
     if (n.size > 2 && n.startsWith("on") && n[2].isUpper) return false
-    return x.meta.missing("action") && x.func.params.first?.name != "event"
+    return x.func.params.first?.name != "event"
   }
 
   ** Does this slot override a slot inherited from the base.
