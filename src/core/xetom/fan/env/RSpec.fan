@@ -65,14 +65,6 @@ internal class RSpec: SpecBindingInfo
 
   override Bool isInterface() { hasFlag(MSpecFlags.interface) }
 
-  ** Is this a slot that has a covariant override type
-  Bool isCovariantOverride()
-  {
-    if (parent == null) return false
-    if (base.isQuery) return false
-    return baseIn != typeIn
-  }
-
   override Str toStr() { name }
 }
 

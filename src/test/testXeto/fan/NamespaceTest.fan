@@ -449,6 +449,15 @@ class NamespaceTest : AbstractXetoTest
     verifyEq(q.slot("text").meta["val"], "label!")
     verifyEq(q.slot("num").meta["val"], n(2001))
 
+    // override of same type inherits from base slot, not its type
+    f := ns.spec("hx.test.xeto::TestFuncOverride.foo")
+    verifyEq(f.base.qname, "hx.test.xeto::TestFuncBase.foo")
+    verifyEq(f.func.params.map |p->Str| { "$p.name: $p.type.name" }, Str["a: Number", "b: Str"])
+    verifyEq(f.func.returns.type.qname, "sys::Bool")
+    bar := ns.spec("hx.test.xeto::TestFuncOverride.bar")
+    verifyEq(bar.slot("text").type.qname, "sys::Str")
+    verifyEq(bar.slot("extra").qname, "hx.test.xeto::TestFuncBase.bar.extra")
+
     /*
     // cycles in type/slots in remote loader
     verifySame(lib.spec("TestTool").base, lib.spec("TestWidget"))

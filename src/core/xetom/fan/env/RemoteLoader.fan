@@ -272,11 +272,12 @@ internal class RemoteLoader
 
   private SpecMap inheritSlotsBaseMap(RSpec x)
   {
-    // covariant override uses type to mirrorbehavior in xetoc::InheritSlots
-    if (x.isCovariantOverride)
+    // covariant override uses type to mirror behavior in xetoc::InheritSlots;
+    // the base is often a slot, so compare its type and not the base itself
+    if (x.parent != null && !x.base.isQuery && x.baseIn != x.typeIn)
     {
       type := resolve(x.typeIn, true)
-      return type.slots
+      if (x.base.type !== type) return type.slots
     }
 
     // inherit from base slots

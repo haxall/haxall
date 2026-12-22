@@ -174,3 +174,13 @@ TestEdgeBoxComposite: Comp {
   }
 }
 
+// Slots overridden with the same type
+TestFuncBase : Comp {
+  foo: Func { a: Number, b: Str, returns: Bool }
+  bar: TestLabel { extra: Str }
+}
+
+TestFuncOverride : TestFuncBase {
+  foo: Func <axon:"a">
+  bar: TestLabel <nodoc>
+}
