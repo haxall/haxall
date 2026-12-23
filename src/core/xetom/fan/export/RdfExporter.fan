@@ -87,7 +87,7 @@ class RdfExporter : Exporter
       types = types.dup.moveTo(types.find { it.name == "Obj" }, 0)
     }
 
-    types.each |x| { if (!XetoUtil.isAutoName(x.name)) cls(ns.specx(x)) }
+    types.each |x| { if (!XetoUtil.isAutoName(x.name)) cls(effectiveType(x)) }
     queryMemberClasses(lib)
 
     // A mixin contributes to its target's effective shape; it is not an RDF
@@ -154,6 +154,8 @@ class RdfExporter : Exporter
       {
         qname(member.qname).w(" a rdfs:Class ; rdfs:subClassOf ")
           .qname(member.base.qname).w(" .").nl
+        if (member.lib == lib)
+          member.slotsOwn.each |field| { if (usesSlotProperty(field)) slot(field) }
       }
   }
 
@@ -178,7 +180,9 @@ class RdfExporter : Exporter
       w("<").w(validationShapeIri(type.lib, type.qname)).w("> a sh:NodeShape ;").nl
       slots := ns.specx(type).slots.list.map |Spec s->Spec|
       {
-        instanceSlot(type, s.name, ns.libs) ?: s
+        resolved := instanceSlot(type, s.name, ns.libs)
+        // Preserve metadata merged by specx on the effective declaration.
+        return resolved == null || resolved.qname == s.qname ? s : resolved
       }
       props := slots.findAll |Spec s->Bool| { !s.type.isMarker && hasFieldConstraint(s) }
       markers := slots.findAll |Spec s->Bool| { s.type.isMarker }
@@ -198,7 +202,7 @@ class RdfExporter : Exporter
         if (declarations.size > 1)
         {
           tag := tagIri(name)
-          path := name == "spec" ? qnameToUri("sys::spec") : "<$tag>"
+          path := storedFieldPath(name)
           w("  sh:property [ sh:path $path ; sh:maxCount 0 ] ; ").w(absentMarker(tag)).w(" ;").nl
         }
         else if (declarations.first?.isGlobal == true && hasFieldConstraint(declarations.first))
@@ -233,13 +237,14 @@ class RdfExporter : Exporter
     if (quantityKeys.isEmpty) return
     w(nodeShapeRef("sys::UnitQuantityShape")).w(" a sh:NodeShape ;").nl
     w("  sh:nodeKind sh:IRI ;").nl
-    w("  sh:in (")
+    // Each library can contribute a node constraint, but sh:in is single-valued.
+    w("  sh:node [ sh:in (")
     quantityKeys.keys.sort.each |key, i|
     {
       if (i > 0) w(" ")
       qname("sys::UnitQuantity.$key")
     }
-    w(") .").nl
+    w(") ] .").nl
   }
 
 //////////////////////////////////////////////////////////////////////////
@@ -443,7 +448,21 @@ class RdfExporter : Exporter
   ** Apply the same field contract to type shapes and mixin contributions.
   private Void fieldConstraints(Spec owner, Spec[] props, Spec[] markers)
   {
-    props.each |s| { propShape(owner, s) }
+    props.each |slot|
+    {
+      // A lookup subtype resolves mixin metadata on its own effective slot.
+      // Inline Dicts and explicit validation use the requested contract.
+      scoped := slot is XSlotSpec && explicitResultType == null
+      if (scoped)
+      {
+        // Named Query members inherit the original field without a type shape
+        // of their own. Only the added mixin metadata is type-specific.
+        propShape(owner, ((XSlotSpec)slot).m)
+        w("  sh:or ( [ sh:nodeKind sh:IRI ; sh:property [ sh:path sys:spec ; sh:minCount 1 ; sh:not [ sh:in ( ").qname(owner.qname).w(" ) ] ] ] [ ").nl
+      }
+      propShape(owner, slot)
+      if (scoped) w("  ] ) ;").nl
+    }
     markers.each |s| { if (!s.isMaybe) markerShape(s) }
   }
 
@@ -461,19 +480,20 @@ class RdfExporter : Exporter
     return candidate.base != null && inheritsFieldsFrom(candidate.base, target)
   }
 
-  ** Emit only this library's contribution to a dependency-owned target. The
-  ** dependency graph owns the target class and its original constraints;
-  ** this graph adds a SHACL shape with contributor-owned properties.
+  ** Emit only this library's contribution to a dependency-owned target.
+  ** Use the effective slot for constraints and the contribution for vocabulary.
   private Void mixinShape(Spec target, Spec[] contributions)
   {
     props   := Spec[,]
     markers := Spec[,]
     globals := Spec[,]
+    effective := effectiveType(target)
     contributions.each |contribution|
     {
       globals.addAll(contribution.globalsOwn.list.findAll |s| { hasFieldConstraint(s) })
-      contribution.slotsOwn.each |slot|
+      contribution.slotsOwn.each |field|
       {
+        slot := refinesSlot(field) ? effective.slot(field.name) : field
         if (slot.type.isMarker) markers.add(slot)
         else if (hasFieldConstraint(slot)) props.add(slot)
       }
@@ -488,13 +508,21 @@ class RdfExporter : Exporter
 
     if (!props.isEmpty || !globals.isEmpty || markers.any |slot| { !slot.isMaybe })
     {
-      qname(target.qname).nl
-      w("  a sh:NodeShape ;").nl
-      w("  sh:targetClass ").qname(target.qname).w(" ;").nl
-      lookupFieldShape(target)
-      fieldConstraints(target, props, markers)
-      globals.each |slot| { mixinGlobalConstraint(target, slot) }
-      endFieldShape
+      mixinFieldShape(target, props, markers, globals)
+    }
+
+    // Subtypes from a dependency may have been exported before this
+    // contribution existed. Resolve their refinements in this namespace.
+    refinements := props.findAll |slot| { slot is XSlotSpec }
+    if (!refinements.isEmpty)
+    {
+      ns.eachType |subtype|
+      {
+        if (subtype.lib == curLib || subtype == target || !inheritsFieldsFrom(subtype, target)) return
+        resolved := effectiveType(subtype)
+        fields := refinements.map |slot->Spec| { resolved.slot(slot.name) }
+        mixinFieldShape(subtype, fields, Spec[,], Spec[,])
+      }
     }
 
     contributions.each |contribution|
@@ -504,11 +532,37 @@ class RdfExporter : Exporter
     }
   }
 
+  private Spec effectiveType(Spec target)
+  {
+    if (ns.libs.contains(curLib) || curLib.mixins.isEmpty) return ns.specx(target)
+
+    // Match MNamespace.mixinsFor with the temporary library last at each
+    // inheritance level. A nearer target takes priority over every ancestor.
+    libs := ns.libs.dup.add(curLib)
+    mixins := Spec[,]
+    target.eachInherited |type|
+    {
+      libs.each |lib| { mixins.addNotNull(lib.mixinFor(type, false)) }
+    }
+    return mixins.isEmpty ? target : XSpec(target, mixins.unique)
+  }
+
+  private Void mixinFieldShape(Spec target, Spec[] props, Spec[] markers, Spec[] globals)
+  {
+    qname(target.qname).nl
+    w("  a sh:NodeShape ;").nl
+    w("  sh:targetClass ").qname(target.qname).w(" ;").nl
+    lookupFieldShape(target)
+    fieldConstraints(target, props, markers)
+    globals.each |slot| { mixinGlobalConstraint(target, slot) }
+    endFieldShape
+  }
+
   private Void mixinGlobalConstraint(Spec target, Spec slot)
   {
     tag := tagIri(slot.name)
     noMarker := absentMarker(tag)
-    path := slot.name == "spec" ? qnameToUri("sys::spec") : "<$tag>"
+    path := fieldPath(slot)
     w("  sh:or ( ")
     // Reusable shapes have already resolved this field against the requested type.
     owners := Str[,]
@@ -528,7 +582,7 @@ class RdfExporter : Exporter
     classIris := |Str[] names->Str| { names.sort.map |name->Str| { qnameToUri(name) }.join(" ") }
     if (!owners.isEmpty)
       w("[ sh:property [ sh:path rdf:type ; sh:qualifiedValueShape [ sh:in ( ").w(classIris(owners)).w(" ) ] ; sh:qualifiedMinCount 1 ] ] ")
-    w("[ sh:property [ sh:path $path ; sh:maxCount 0 ] ; $noMarker ] [ ")
+    w("[ sh:property [ sh:path ").w(storedFieldPath(slot.name)).w(" ; sh:maxCount 0 ] ; $noMarker ] [ ")
     if (!ambiguous.isEmpty)
       w("sh:property [ sh:path rdf:type ; sh:not [ sh:in ( ").w(classIris(ambiguous)).w(" ) ] ] ; ")
     if (slot.type.qname != "sys::Obj" && !slot.type.isMarker) w(noMarker).w(" ; ")
@@ -678,8 +732,10 @@ class RdfExporter : Exporter
       throw UnsupportedErr("RDF slot type mapping not supported for ${slot.qname} of ${type.qname}")
     }
 
-    path := "<" + tagIri(slot.name) + ">"
-    if (slot.name == "spec") path = qnameToUri("sys::spec")
+    // A lookup Dict can supply a concrete Entity field under its own
+    // declaration. Computed Choices have their own links.
+    entityField := owner.qname == "sys::Entity" && !slot.isGlobal && !slot.isChoice
+    path := owner.isSugar || entityField ? storedFieldPath(slot.name) : fieldPath(slot)
 
     if (hasMinCount) sh["minCount"] = "1"
     if (hasMaxCount) sh["maxCount"] = "1"
@@ -1514,6 +1570,8 @@ class RdfExporter : Exporter
     w("  a rdf:Property ;").nl
     if (x.base != null && !x.base.isType)
       w("  rdfs:subPropertyOf ").qname(x.base.qname).w(" ;").nl
+    else if (usesSlotProperty(x))
+      w("  rdfs:subPropertyOf <").w(tagIri(x.name)).w("> ;").nl
     labelAndDoc(x)
     w(".").nl
     return this
@@ -1606,7 +1664,7 @@ class RdfExporter : Exporter
           {
             if (!slot.isChoice) return
             own := selectedSlots.find |s| { s.name == slot.name && s.isChoice }
-            if (own == null || own.type != slot.type) selectedSlots.add(slot)
+            if (own == null || own.qname != slot.qname) selectedSlots.add(slot)
           }
       }
       return selectedSlots
@@ -1645,9 +1703,14 @@ class RdfExporter : Exporter
       owner := instance["id"] ?: lookupRecordId
       throw ArgErr("record @$owner of type ${spec.qname} stores undeclared field 'of'")
     }
-    // Preserve the stored value, not an inferred type or ancestor.
+    // Identity fields bypass ordinary member export but still need unambiguous declarations.
+    if (instance.has("id")) instanceDeclaredSlot(spec, "id")
     storedSpec := instance["spec"]
-    if (storedSpec != null) instanceMember("sys:spec", ns.spec("sys::Obj"), storedSpec, indent)
+    if (storedSpec != null)
+    {
+      instanceDeclaredSlot(spec, "spec")
+      instanceMember("sys:spec", ns.spec("sys::Obj"), storedSpec, indent)
+    }
     storedNames := Str:Bool[:]
     instance.each |val, name| { storedNames[name] = true }
 
@@ -1669,12 +1732,12 @@ class RdfExporter : Exporter
       {
         if (previous.size != selections.size || !previous.containsAll(selections))
           throw UnsupportedErr("conflicting Choice selections for ${spec.qname}.${slot.name} and ${slot.qname}")
-        return
+        // Independent declarations each own a qualified property.
       }
       selectionsByName[slot.name] = selections
       selections.each |selection|
       {
-        w(indent).w("<").w(tagIri(slot.name)).w("> ").qname(selection.qname).w(" ;").nl
+        w(indent).w(fieldPath(slot)).w(" ").qname(selection.qname).w(" ;").nl
         selection.slots.each |marker|
         {
           if (marker.isMarker) choiceTags[marker.name] = true
@@ -1689,6 +1752,7 @@ class RdfExporter : Exporter
       val := instance[name]
       if (val == null) return
       slot := instanceDeclaredSlot(spec, name) ?: spec.member(name, false)
+      if (slot == null && lookup) slot = instanceDeclaredSlot(ns.spec("sys::Entity"), name)
       if (val == Marker.val && (slot == null || !slot.isSlot || slot.isQuery))
       {
         instanceMember("<" + tagIri(name) + ">", instanceValueSpec(val) ?: ns.sys.obj, val, indent)
@@ -1704,7 +1768,9 @@ class RdfExporter : Exporter
     {
       if (member.name == "id" || member.name == "spec" || member.isChoice || choiceTags.containsKey(member.name)) return
 
-      slot := instanceDeclaredSlot(spec, member.name) ?: member.spec
+      slot := instanceDeclaredSlot(spec, member.name)
+      if (slot == null && lookup) slot = instanceDeclaredSlot(ns.spec("sys::Entity"), member.name)
+      if (slot == null) slot = member.spec
       val := storedNames.containsKey(member.name) ? member.val : null
       if (val == null) return
 
@@ -1717,6 +1783,24 @@ class RdfExporter : Exporter
     }
   }
 
+  private static Bool usesSlotProperty(Spec slot)
+  {
+    return !slot.type.isMarker && !slot.isQuery && slot.name != "id" && slot.name != "spec"
+  }
+
+  ** Explicit validation checks the requested field by name across declarations.
+  private Str fieldPath(Spec slot)
+  {
+    if (explicitResultType == null && usesSlotProperty(slot)) return qnameToUri(slot.qname)
+    return storedFieldPath(slot.name)
+  }
+
+  ** Presence by name uses the shared tag, except for the reserved spec link.
+  private Str storedFieldPath(Str name)
+  {
+    return name == "spec" ? qnameToUri("sys::spec") : "<" + tagIri(name) + ">"
+  }
+
   private Void storedField(Str name, Spec slot, Obj val, Str indent)
   {
     // Slots and globals both wrap their value type. Parameterized list
@@ -1725,7 +1809,7 @@ class RdfExporter : Exporter
     type := isMember ? slot.type : slot
     listContract := type.isList && isMember ? slot : type
     if (type.qname == "sys::Obj") type = instanceValueSpec(val) ?: type
-    property := "<" + tagIri(name) + ">"
+    property := isMember && val != Marker.val ? fieldPath(slot) : "<" + tagIri(name) + ">"
     if (type.isList) instanceList(property, listContract, val, indent)
     else instanceMember(property, type, val, indent)
   }
@@ -1767,8 +1851,15 @@ class RdfExporter : Exporter
     return declarations.first
   }
 
+  ** A mixin can add metadata to a slot without owning its stored values.
+  private static Bool refinesSlot(Spec slot)
+  {
+    slot.parent?.isMixin == true && slot.base?.isSlot == true
+  }
+
   internal static Spec[] instanceSlotDeclarations(Spec parent, Str tag, Lib[] libraries)
   {
+    concrete := parent.slot(tag, false)
     matches := Str:Spec[:]
     globals := Str:Spec[:]
     libraries.each |lib|
@@ -1781,12 +1872,14 @@ class RdfExporter : Exporter
         if (!inheritsFieldsFrom(parent, target)) return
 
         slot := contribution.membersOwn.get(tag, false)
-        if (slot == null) return
+        if (slot == null || refinesSlot(slot)) return
         if (slot.isGlobal)
         {
           globals[slot.qname] = slot
           return
         }
+        // Preserve the effective declaration when it overrides this contribution.
+        if (concrete?.base?.isa(slot) == true) slot = concrete
         previous := matches[slot.qname]
         if (previous != null && previous !== slot)
           throw UnsupportedErr("Ambiguous mixin property for ${parent.qname}.${tag}: ${slot.qname}")
@@ -1796,9 +1889,7 @@ class RdfExporter : Exporter
 
     if (matches.isEmpty)
     {
-      concrete := parent.slot(tag, false)
       if (concrete != null) return [concrete]
-      if (globals.isEmpty) return Spec[,]
       parent.globals.getAll(tag).each |global| { globals[global.qname] = global }
       matches = globals
     }
