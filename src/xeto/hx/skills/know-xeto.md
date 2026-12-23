@@ -136,6 +136,14 @@ Every spec has a globally unique qname: `{lib}::{Name}`, such as
 `sys::Str` or `ph.equips.x::NaturalGasMeter`; the simple name
 resolves via the namespace. Slot qnames use dot: `sys::LibDepend.lib`
 
+Never guess a spec name: an unknown one raises UnknownSpecErr.  Lookup
+the name before you use it:
+
+```axon
+spec("ph.points::ZoneAirTempSensor", false)  // null if not found
+specLib("ph.points").specs.findAll(x => x.specName.contains("Humidity"))
+```
+
 # Core Types (sys lib)
 
 Roots:
