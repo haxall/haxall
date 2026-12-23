@@ -23,10 +23,10 @@ is no bare `func` marker tag on 4.x managed recs.
 
 Beyond the basics, filters support:
 
-```
-equipRef == @abc123            // ref equality
-equipRef->siteRef->dis == "X"  // multi-hop traversal
-ph::Meter                      // match by qualified Xeto spec name
+```axon
+readAll(equipRef == @ahu)                // ref equality
+readAll(equipRef->siteRef->dis == "HQ")  // multi-hop traversal
+readAll(ph::Meter)                       // match by qualified Xeto spec name
 ```
 
 Filter semantics:
