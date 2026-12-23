@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from pyshacl import validate
-from rdflib import Graph, OWL, RDF
+from rdflib import Graph, Namespace, OWL, RDF, RDFS
 
 HERE = Path(__file__).resolve().parent
 
@@ -21,6 +21,7 @@ class FieldTests(unittest.TestCase):
             cls.schema = Graph().parse(path)
         ontology = cls.schema.value(predicate=RDF.type, object=OWL.Ontology)
         sys = dict(cls.schema.namespaces())["sys"]
+        cls.ex = Namespace(f"{ontology}#")
         cls.prefixes = f"""
             @prefix ex: <{ontology}#> .
             @prefix sys: <{sys}> .
@@ -67,6 +68,13 @@ class FieldTests(unittest.TestCase):
     def test_choice(self):
         self.check("Machine", "ex:Machine.mode ex:AutoMode", True)
         self.check("Machine", "ex:Machine.mode ex:AutoMode, ex:ManualMode", False)
+
+    def test_query_slots(self):
+        # The stored Ref can point to a record outside the Query's result type.
+        self.check("Start", "ex:Start.next ex:rec", True)
+        self.check("Start", "", False)
+        member = self.ex["Start.required.wanted"]
+        self.assertIn((member, RDFS.subClassOf, self.ex.Node), self.schema)
 
 
 if __name__ == "__main__":

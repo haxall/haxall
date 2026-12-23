@@ -14,3 +14,10 @@ Mode: Choice
 AutoMode: Mode { autoMode }
 ManualMode: Mode { manualMode }
 Machine: Dict { mode: Mode }
+
+Node: Dict {}
+Start: Dict {
+  next: Ref
+  reach: Query<of:Node, via:"next+">
+  required: Query<of:Node, via:"next"> { wanted: Node }
+}
