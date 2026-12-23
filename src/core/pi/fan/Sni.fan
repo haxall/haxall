@@ -56,6 +56,17 @@ const class Sni
     return fromStr("/db/${s}")
   }
 
+  ** Construct the sni of a set of recs: every rec of a type, or only
+  ** those that match a filter.  Use "sys::Entity" for recs of any type.
+  ** See `recFilter`.
+  **
+  **     /db/ph::Equip
+  **     /db/ph::Equip/siteRef == @abc
+  @NoDoc static Sni fromRecs(Str of, Filter? filter := null)
+  {
+    fromStr(filter == null ? "/db/$of" : "/db/$of/" + escapeSeg(filter.toStr))
+  }
+
   ** Coerce object to Sni instance
   @NoDoc static Sni? coerce(Obj? obj)
   {
@@ -339,6 +350,37 @@ const class Sni
     return acc
   }
 
+  ** Filter for the recs if this is the sni of a set of recs, or null
+  ** if it is not.  It has the type of the recs too.  See `fromRecs`.
+  @NoDoc Filter? recFilter()
+  {
+    if (!isRecs) return null
+    f := setFilter
+    if (tail[0] == anyRec) return f ?: Filter.has("id")
+    fits := Filter.fits(tail[0])
+    return f == null ? fits : fits.and(f)
+  }
+
+  ** Return the sni for the recs of this set that match a filter too.
+  ** This must be the sni of a set of recs.
+  @NoDoc Sni addRecFilter(Filter f)
+  {
+    if (!isRecs) throw UnsupportedErr("Not recs: $str")
+    return fromRecs(tail[0], setFilter?.and(f) ?: f)
+  }
+
+  ** Is this the sni of a set of recs, not a single rec or a selection
+  @NoDoc Bool isRecs()
+  {
+    provider == "db" && (tail.size == 1 || tail.size == 2) && tail[0].contains("::") && params["sel"] == null
+  }
+
+  ** Filter in the path or null
+  private Filter? setFilter() { tail.size < 2 ? null : Filter.fromStr(unescapeSeg(tail[1])) }
+
+  ** Type for a set that has recs of any type
+  private static const Str anyRec := "sys::Entity"
+
   ** Fragment identifier for location within the subject.
   ** Null if no fragment.
   **
@@ -502,6 +544,18 @@ const class Sni
   {
     if (!s.contains("%")) return s
     return s.replace("%26", "&").replace("%23", "#").replace("%24", "\$").replace("%25", "%")
+  }
+
+  ** Escape the characters that end a segment of the path
+  private static Str escapeSeg(Str s)
+  {
+    s.replace("%", "%25").replace("/", "%2F").replace("?", "%3F").replace("#", "%23").replace("\\", "%5C")
+  }
+
+  ** Reverse of `escapeSeg`
+  private static Str unescapeSeg(Str s)
+  {
+    s.replace("%2F", "/").replace("%3F", "?").replace("%23", "#").replace("%5C", "\\").replace("%25", "%")
   }
 
   ** Set view name

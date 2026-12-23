@@ -57,9 +57,9 @@ NavLink: NavItem {
 NavFolder: NavItem {
 
   // Where the folder goes, which follows the rules of a link's sni.
-  // The default for a folder of every rec of a type is the recs of
-  // that type, such as `/db/ph::Site`.  For any other folder it is
-  // `/nav/` and the id of the folder.
+  // The default for a folder of recs is its set of recs, such as
+  // `/db/ph::Site` or `/db/ph::Equip/siteRef == @hq`.  For a folder
+  // of items it is `/nav/` and the id of the folder.
   sni: Sni?
 
   // Type of the children: a NavItem type to select the items which
