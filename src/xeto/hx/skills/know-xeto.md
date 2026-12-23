@@ -235,7 +235,7 @@ Mixin names use `+` prefix:
 
 ```xeto
 +Person {
-  age: <maxVal:120>        // add meta to an existing slot (no type)
+  age <maxVal:Number 120>  // add meta to an existing slot (no colon, no slot type)
   orgRef: Ref <of:Org>     // add a new slot
   *badge: Str              // add a global
 }

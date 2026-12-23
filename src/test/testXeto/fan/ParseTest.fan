@@ -126,6 +126,13 @@ class ParseTest : AbstractXetoTest
         ["name":"Foo", "base":Ref("sys::Dict"), "spec":s, "bar":Etc.dict2("spec", Ref("proj::Unknown"), "baz", Etc.dict2("spec", Ref("proj::Unknown2"), "x", "1"))]
       )
 
+    // slot with meta and no type
+    verifyAst(ns, opts,
+      Str<|Foo: Site { area: <maxVal:120> }|>,
+        ["name":"Foo", "base":Ref("ph::Site"), "spec":s,
+         "slots":Etc.makeMapGrid(null, ["name":"area", "maxVal":"120"]).reorderCols(["name", "maxVal"])]
+      )
+
     // dict
     verifyAst(ns, opts,
       Str<|Foo: { n: Str }
@@ -165,6 +172,18 @@ class ParseTest : AbstractXetoTest
            }
            |>,
         ["name":"x.d", "dict":Etc.dict2("a","nest", "m",m), "list":Obj?["a", "b"], "ref1":Ref("proj::Foo"), "ref2":Ref("ph::Ahu")]
+      )
+
+    // nested instances
+    verifyAst(ns, opts,
+      Str<|@x-e: {
+             a: { n:"plain" }
+             b @kid-b: { n:"both" }
+             @kid-c: Ahu { n:"only id" }
+           }
+           |>,
+        ["name":"x-e", "a":Etc.dict1("n","plain"), "b":Etc.dict2("id",Ref("kid-b"), "n","both"),
+         "_0":Etc.dict3("id",Ref("kid-c"), "spec",Ref("ph::Ahu"), "n","only id")]
       )
   }
 

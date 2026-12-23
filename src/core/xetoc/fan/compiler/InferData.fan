@@ -150,7 +150,8 @@ internal abstract class InferData : Step
   private ASpecRef inferDictSlotType(FileLoc loc, Spec slot)
   {
     type := slot.type
-    if (type.isThis && curSpec != null) type = curSpec.type
+    // readAst allows a slot with no type or an unresolved one
+    if (type.isThis && curSpec != null && (curSpec.isType || curSpec.typeRef?.isResolved == true)) type = curSpec.type
     ref := ASpecRef(loc, type)
     ref.of = slot.of(false) // smuggle parameterized 'of' into ASpecRef
     return ref

@@ -23,7 +23,7 @@ internal class AstToDict : Step
 
     acc :=  Dict[,]
     lib.tops.each |x| { acc.add(mapSpec(x)) }
-    lib.ast.instances.each |x| { acc.add(mapInstance(x)) }
+    lib.ast.instances.each |x| { if (!x.isNested) acc.add(mapInstance(x)) }
     bombIfErr
 // TODO
     compiler.astDict = acc[0]
@@ -109,15 +109,25 @@ internal class AstToDict : Step
     return mapDict(x, acc)
   }
 
+  ** A nested instance has its unqualified id, which XetoPrinter prints back
+  Dict mapNested(AInstance x)
+  {
+    acc := Str:Obj[:]
+    acc.ordered = true
+    acc["id"] = Ref(x.name.toStr)
+    return mapDict(x, acc)
+  }
+
   Obj mapData(AData x)
   {
     switch (x.nodeType)
     {
-      case ANodeType.scalar:  return mapScalar(x)
-      case ANodeType.dict:    return mapDict(x, null)
-      case ANodeType.dataRef: return mapRef(x)
-      case ANodeType.specRef: return mapTypeRef(x)
-      default:                throw Err(data.nodeType.name)
+      case ANodeType.scalar:   return mapScalar(x)
+      case ANodeType.dict:     return mapDict(x, null)
+      case ANodeType.instance: return mapNested(x)
+      case ANodeType.dataRef:  return mapRef(x)
+      case ANodeType.specRef:  return mapTypeRef(x)
+      default:                 throw Err(x.nodeType.name)
     }
   }
 
