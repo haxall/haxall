@@ -169,7 +169,7 @@ const class FantomAxonFFI : AxonFFI
     // handle as fantom field
     check(field)
     if (field.isConst) throw Err("Field is const: $field")
-    if (isSetterPrivate(field)) throw Err("Field setter is private: $field.qname")
+    if ((field->setter as Method)?.isPrivate == true) throw Err("Field setter is private: $field.qname")
     val := coerceToFantom(cx, rhs, field.type)
     field.set(target, val)
     return val
@@ -180,12 +180,6 @@ const class FantomAxonFFI : AxonFFI
   {
     if (slot.isPrivate) throw Err("Slot is private: $slot.qname")
     return slot
-  }
-
-  ** Not checked in JS, it has no setter reflection
-  private static Bool isSetterPrivate(Field field)
-  {
-    Env.cur.runtime != "js" && (field->setter as Method)?.isPrivate == true
   }
 
   private Obj? get(Field f, Obj? target)
