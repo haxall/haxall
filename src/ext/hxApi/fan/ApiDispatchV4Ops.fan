@@ -88,7 +88,7 @@ internal class ApiDispatchV4Defs : ApiDispatchV4Op
   override Grid doCall(Grid req)
   {
     opts := req.first as Dict ?: Etc.dict0
-    limit := (opts["limit"] as Number)?.toInt ?: Int.maxVal
+    limit := Etc.dictGetInt(opts, "limit", Int.maxVal)
     filter := Filter.fromStr(opts["filter"] as Str ?: "", false)
     acc := Dict[,]
     incomplete := false

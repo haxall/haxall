@@ -698,7 +698,7 @@ const class XetoFuncs
     sort := false
     if (opts != null && !opts.isEmpty)
     {
-      limit = (opts["limit"] as Number)?.toInt ?: limit
+      limit = Etc.dictGetInt(opts, "limit", limit)
       sort = opts.has("sort")
     }
 

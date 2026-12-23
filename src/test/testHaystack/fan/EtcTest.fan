@@ -696,6 +696,22 @@ class EtcTest : HaystackTest
   }
 
 //////////////////////////////////////////////////////////////////////////
+// Dict Get Int
+//////////////////////////////////////////////////////////////////////////
+
+  Void testDictGetInt()
+  {
+    d := Etc.dict4("num", n(3), "int", 4, "str", "5", "none", None.val)
+    verifyEq(Etc.dictGetInt(d, "num"), 3)
+    verifyEq(Etc.dictGetInt(d, "int"), 4)
+    verifyEq(Etc.dictGetInt(d, "str"), null)
+    verifyEq(Etc.dictGetInt(d, "str", 9), 9)
+    verifyEq(Etc.dictGetInt(d, "missing", 9), 9)
+    verifyEq(Etc.dictGetInt(d, "none", 9), 9)
+    verifyEq(Etc.dictGetInt(d, "none", 9, 10), 10)
+  }
+
+//////////////////////////////////////////////////////////////////////////
 // Dict Hash Key
 //////////////////////////////////////////////////////////////////////////
 

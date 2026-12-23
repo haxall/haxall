@@ -173,7 +173,7 @@ using haystack
   {
     o := opts ?: Etc.dict0
     this.filter = filter
-    this.limit  = (o.get("limit") as Number)?.toInt ?: Int.maxVal
+    this.limit  = Etc.dictGetInt(o, "limit", Int.maxVal)
     this.search = Filter.searchFromOpts(o)
   }
 

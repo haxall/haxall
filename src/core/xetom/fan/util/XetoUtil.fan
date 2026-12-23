@@ -738,10 +738,7 @@ const class XetoUtil
   ** Integer option
   static Int optInt(Dict? opts, Str name, Int def)
   {
-    v := opts?.get(name)
-    if (v is Int) return v
-    if (v is Number) return ((Number)v).toInt
-    return def
+    Etc.dictGetInt(opts ?: Etc.dict0, name, def)
   }
 
   ** Get logging function from options

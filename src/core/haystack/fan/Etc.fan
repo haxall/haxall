@@ -723,12 +723,13 @@ const class Etc
     return def
   }
 
-  ** Get dict tag as Number int
+  ** Get dict tag as Int from a Number or Int
   @NoDoc
   static Int? dictGetInt(Dict d, Str name, Int? def := null, Int? remove := def)
   {
     val := d[name]
     if (val === None.val) return remove
+    if (val is Int) return val
     num := val as Number
     if (num != null) return num.toInt
     return def
