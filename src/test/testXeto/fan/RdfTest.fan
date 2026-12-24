@@ -8,6 +8,7 @@
 
 using util
 using xeto
+using xetoc
 using xetom
 using haystack
 
@@ -16,6 +17,95 @@ using haystack
 **
 class RdfTest : AbstractXetoTest
 {
+  Void testTemporaryLibraryCannotRebindShaclPrefix()
+  {
+    ns := createNamespace(["sys"])
+    lib := XetoCompiler.init
+    {
+      it.ns = ns
+      it.libName = "sh"
+      it.tempLib = true
+      it.input = Str<|pragma: Lib <version:"1.0.0", depends:{{lib:"sys"}}>
+                      Thing: Dict {}|>.toBuf.toFile(`sh.xeto`)
+    }.compileLib
+    buf := Buf()
+    exporter := RdfExporter(ns, buf.out, Etc.dict0).start
+    verifyErr(UnsupportedErr#) { exporter.lib(lib) }
+    verifyEq(buf.size, 0)
+  }
+
+  Void testStoredSpecReference()
+  {
+    rdf := exportWithOpts(
+      Str<|Base: Dict {}
+           Child: Base {}
+           @reading: Child {}|>, Etc.dict1("instancesOnly", Marker.val))
+    reading := instanceBlock(rdf, "reading")
+    verify(reading.contains("sys:spec temp:Child"), reading)
+    verifyFalse(reading.contains("sys:hasRefField sys:spec"), reading)
+    verifyFalse(reading.contains("sys:spec temp:Base"), reading)
+  }
+
+  Void testLookupRecordIdCannotNameSpec()
+  {
+    ns := createNamespace(["sys"])
+    buf := Buf()
+    id := Ref("sys::Dict")
+    record := Etc.dict1("id", id)
+    verifyErrMsg(ArgErr#, "lookup record ID @sys::Dict is also the ID of a spec")
+    {
+      RdfExporter(ns, buf.out, Etc.dict0).start.instance(record)
+    }
+    verifyEq(buf.size, 0)
+
+    // A temporary library can be exported before it is installed in ns.
+    lib := ns.compileTempLib("Pump: Dict { speed: Int }")
+    slotId := Ref("${lib.name}::Pump.speed")
+    verifyErrMsg(ArgErr#, "lookup record ID @${slotId.id} is also the ID of a spec")
+    {
+      RdfExporter(ns, buf.out, Etc.dict0).start.runtimeInstances(lib, [Etc.dict1("id", slotId)])
+    }
+  }
+
+  Void testRuntimeExportUsesOnlySuppliedRecords()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Record: Dict {}
+           @libraryRecord: Record {}|>)
+    untyped := Etc.makeDict(["id":Ref("${lib.name}::untyped")])
+    typed := Etc.makeDict(["id":Ref("${lib.name}::typed"), "spec":Ref("${lib.name}::Record")])
+    buf := Buf()
+    RdfExporter(ns, buf.out, Etc.dict0).start.runtimeInstances(lib, [untyped, typed]).end
+    rdf := buf.flip.readAllStr.replace(lib.name, "temp")
+    untypedRdf := instanceBlock(rdf, "untyped")
+    verify(untypedRdf.contains("sys:Entity"), untypedRdf)
+    verifyFalse(untypedRdf.contains("sys:spec"), untypedRdf)
+    verifyFalse(untypedRdf.contains("sys:hasRefField"), untypedRdf)
+    typedRdf := instanceBlock(rdf, "typed")
+    verify(typedRdf.contains("sys:spec temp:Record"), typedRdf)
+    verifyFalse(typedRdf.contains("sys:hasRefField sys:spec"), typedRdf)
+    verifyFalse(rdf.contains("temp:libraryRecord"), rdf)
+  }
+
+  Void testRuntimeUndeclaredFieldWithMixedValueTypes()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib("Sample: Dict {}")
+    spec := Ref("${lib.name}::Sample")
+    a := Etc.makeDict(["id":Ref("${lib.name}::a"), "spec":spec, "extra":"room"])
+    b := Etc.makeDict(["id":Ref("${lib.name}::b"), "spec":spec, "extra":a.id])
+
+    [[a, b], [b, a]].each |records|
+    {
+      buf := Buf()
+      RdfExporter(ns, buf.out, Etc.dict0).start.runtimeInstances(lib, records).end
+      rdf := buf.flip.readAllStr.replace(lib.name, "temp")
+      verify(instanceBlock(rdf, "a").contains("<http://xeto.dev/rdf/tag#extra> \"room\"^^xsd:string ;"), rdf)
+      verify(instanceBlock(rdf, "b").contains("<http://xeto.dev/rdf/tag#extra> temp:a ;"), rdf)
+    }
+  }
+
   Void testEffectiveInheritanceAndMarkers()
   {
     rdf := export(
@@ -32,10 +122,10 @@ class RdfTest : AbstractXetoTest
     verify(rdf.contains("temp:Employee\n  a sys:Class ;\n  a rdfs:Class ;\n  a sh:NodeShape ;"))
     verify(rdf.contains("sh:targetClass temp:Employee ;"))
     verify(rdf.contains("sh:path temp:Person.dis ;"))
-    verifyEq(countMatches(rdf, "sys:hasMarker temp:Person.active ;"), 2)
-    verifyEq(countMatches(rdf, "sys:hasMarker temp:Person.temporary ;"), 2)
-    verifyEq(countMatches(rdf, "sh:hasValue temp:Person.active ;"), 2)
-    verifyEq(countMatches(rdf, "sh:hasValue temp:Person.temporary ;"), 0)
+    verifyEq(countMatches(rdf, "xetoRdf:hasMarker temp:Person.active ;"), 2)
+    verifyEq(countMatches(rdf, "xetoRdf:hasMarker temp:Person.temporary ;"), 2)
+    verifyEq(countMatches(rdf, "sh:hasValue <http://xeto.dev/rdf/tag#active> ;"), 2)
+    verifyEq(countMatches(rdf, "sh:hasValue <http://xeto.dev/rdf/tag#temporary> ;"), 0)
     verifyEq(countMatches(rdf, "rdfs:comment \"A person\"@en ;"), 1)
     verifyEq(countMatches(rdf, "temp:Person.dis\n  a rdf:Property ;"), 1)
   }
@@ -247,7 +337,7 @@ class RdfTest : AbstractXetoTest
     verify(equip.contains("temp:Equip.names ("), equip)
     verify(equip.contains("temp:Equip.heatingProcesses temp:HotWaterHeating ;"), equip)
     verify(equip.contains("qudt:numericValue \"50.0\"^^xsd:double ;"), equip)
-    verify(equip.contains("sys:hasMarker temp:Equip.imported ;"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#imported> ;"), equip)
     verifyFalse(equip.contains("temp:Equip.points"), equip)
 
     firstName := equip.index("\"first\"^^xsd:string")
@@ -411,8 +501,8 @@ class RdfTest : AbstractXetoTest
              }|>)
 
     suit := propertyShape(rdf, "Equip.suit")
-    verify(suit.contains("sh:datatype xsd:string ;"), suit)
-    verify(suit.contains("sh:in (\"Clubs\"^^xsd:string \"Diamonds\"^^xsd:string) ;"), suit)
+    verify(suit.contains("sh:datatype temp:Suit ;"), suit)
+    verify(suit.contains("sh:in (\"Clubs\"^^temp:Suit \"Diamonds\"^^temp:Suit) ;"), suit)
     verifyFalse(rdf.contains("temp:Suit.clubs"), rdf)
     suitClass := resourceBlock(rdf, "temp:Suit")
     verifyFalse(suitClass.contains("a sh:NodeShape"), suitClass)
@@ -485,18 +575,21 @@ class RdfTest : AbstractXetoTest
     verify(equip.contains("temp:Equip.count \"7\"^^xsd:integer ;"), equip)
     verify(equip.contains("temp:Equip.enabled \"true\"^^xsd:boolean ;"), equip)
     verify(equip.contains("temp:Equip.commissioned \"2026-08-11\"^^xsd:date ;"), equip)
-    verify(equip.contains("temp:Equip.suit \"Clubs\"^^xsd:string ;"), equip)
+    verify(equip.contains("temp:Equip.suit \"Clubs\"^^temp:Suit ;"), equip)
     verify(equip.contains("temp:Equip.siteRef temp:site1 ;"), equip)
-    verifyEq(countMatches(equip, "temp:Equip.related "), 2)
-    verify(equip.contains("sys:hasMarker temp:Equip.equip ;"), equip)
-    verify(equip.contains("temp:Equip.address [\n    a temp:Address ;"), equip)
+    verifyEq(countMatches(equip, "temp:Equip.related temp:"), 2)
+    verifyFalse(equip.contains("sys:hasRefField temp:Equip.related ;"), equip)
+    verifyFalse(equip.contains("sys:hasRefField temp:Equip.siteRef ;"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#equip> ;"), equip)
+    verify(equip.contains("temp:Equip.address ["), equip)
     verify(equip.contains("temp:Address.city \"Richmond\"^^xsd:string ;"), equip)
-    verify(equip.contains("temp:Equip.nickname \"Air handler\"^^xsd:string ;"), equip)
-    verify(equip.contains("sys:hasMarker temp:Equip.imported ;"), equip)
+    verify(equip.contains("<http://xeto.dev/rdf/tag#nickname> \"Air handler\"^^xsd:string ;"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#imported> ;"), equip)
     verifyFalse(equip.contains("rdfs:label"), equip)
 
     person := instanceBlock(rdf, "person1")
-    verify(person.contains("temp:Person.address temp:address1 ;"), person)
+    verify(person.contains("<http://xeto.dev/rdf/tag#id> temp:address1 ;"), person)
+    verifyFalse(person.contains("sys:hasRefField temp:Person.address"), person)
     address := instanceBlock(rdf, "address1")
     verify(address.contains("a sys:Entity, temp:Address ;"), address)
     verify(address.contains("temp:Address.city \"Norfolk\"^^xsd:string ;"), address)
@@ -540,7 +633,7 @@ class RdfTest : AbstractXetoTest
 
     hotWater := resourceBlock(rdf, "temp:HotWaterHeating")
     verify(hotWater.contains("rdfs:subClassOf temp:HeatingProcess ;"), hotWater)
-    verify(hotWater.contains("sys:hasMarker temp:HotWaterHeating.hotWaterHeating ;"), hotWater)
+    verify(hotWater.contains("xetoRdf:hasMarker temp:HotWaterHeating.hotWaterHeating ;"), hotWater)
     verify(rdf.contains("temp:HotWaterHeating.hotWaterHeating\n  a sys:Marker ;"), rdf)
 
     required := propertyShape(rdf, "RequiredEquip.heatingProcess")
@@ -563,7 +656,9 @@ class RdfTest : AbstractXetoTest
     equip := instanceBlock(rdf, "equip1")
     verify(equip.contains("temp:MultiEquip.heatingProcesses temp:HotWaterHeating ;"), equip)
     verify(equip.contains("temp:MultiEquip.heatingProcesses temp:SteamHeating ;"), equip)
-    verifyFalse(equip.contains("sys:hasMarker"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#hotWaterHeating>"), equip)
+    verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#steamHeating>"), equip)
+    verifyFalse(equip.contains("xetoRdf:hasMarker temp:"), equip)
   }
 
   Void testLibraryProjectionProfiles()
@@ -576,7 +671,7 @@ class RdfTest : AbstractXetoTest
 
     instances := exportWithOpts(src, Etc.makeDict(["instancesOnly":Marker.val]))
     verify(instances.contains("temp:widget1"), instances)
-    verify(instances.contains("sys:hasMarker temp:Widget.widget"), instances)
+    verify(instances.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#widget>"), instances)
     verifyFalse(instances.contains("a sh:NodeShape"), instances)
     verifyFalse(instances.contains("a owl:Ontology"), instances)
 
@@ -617,6 +712,9 @@ class RdfTest : AbstractXetoTest
 
     // grid, dict list, and single dict all encode as instances
     rdf := ns.io.writeRdfToStr(Etc.makeDictsGrid(null, [a, b]))
+    verifyEq(rdf.splitLines.findAll |line| { line.startsWith("@prefix hx:") }.size, 1)
+    verify(rdf.contains("@prefix sys:"), rdf)
+    verify(rdf.contains("@prefix xetoRdf:"), rdf)
     verify(rdf.contains("hx:a"), rdf)
     verify(rdf.contains("hx:b"), rdf)
     verifyEq(rdf, ns.io.writeRdfToStr([a, b]))
@@ -638,9 +736,9 @@ class RdfTest : AbstractXetoTest
     rdf = ph.io.writeRdfToStr(site, opts)
     verify(rdf.contains("\"US\"^^xsd:string"), rdf)
 
-    // but an invalid enum key still fails closed
+    // The record shape rejects these strings, even when their spelling is a valid key.
     bad := Etc.makeDict(["id":Ref("p:demo:r:site"), "spec":Ref("ph::Site"), "geoCountry":"XX"])
-    verifyErr(UnsupportedErr#) { ph.io.writeRdfToStr(bad, opts) }
+    verify(ph.io.writeRdfToStr(bad, opts).contains("\"XX\"^^xsd:string"))
   }
 
   Void testDirectInstanceFindsInstalledMixinProperty()
@@ -732,7 +830,7 @@ class RdfTest : AbstractXetoTest
                negativeInfinity: "-INF"
              }|>)
 
-    verify(rdf.contains("\"line\\n\\\"quoted\\\"\\\\slash Ω\"^^xsd:string"), rdf)
+    verify(rdf.contains("\"line\\n\\\"quoted\\\"\\\\slash Ω\"^^temp:State"), rdf)
     verify(rdf.contains("rdfs:comment \"line\\n\\\"quoted\\\"\\\\slash Ω\"@en"), rdf)
     verify(rdf.contains("sh:minInclusive -9223372036854775808 ;"), rdf)
     verify(rdf.contains("sh:maxInclusive 9223372036854775807 ;"), rdf)

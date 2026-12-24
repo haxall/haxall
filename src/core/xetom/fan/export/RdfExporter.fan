@@ -22,16 +22,42 @@ class RdfExporter : Exporter
 
   new make(MNamespace ns, OutStream out, Dict opts) : super(ns, out, opts)
   {
+    checkNamespacePrefixes(ns)
     this.instancesOnly = opts.has("instancesOnly")
     this.schemaOnly = opts.has("schemaOnly")
     this.baseUri = opts["baseUri"]?.toStr
     if (instancesOnly && schemaOnly)
       throw ArgErr("instancesOnly and schemaOnly are mutually exclusive")
+    if (baseUri != null)
+    {
+      if (baseUri.startsWith(tagNamespace))
+        throw ArgErr("project baseUri $baseUri starts with ${tagNamespace}, which is reserved for field names")
+      ns.versions.each |v| { checkProjectNamespace(v.name, v.version) }
+    }
   }
 
 //////////////////////////////////////////////////////////////////////////
 // API
 //////////////////////////////////////////////////////////////////////////
+
+  internal static const Str tagNamespace := "http://xeto.dev/rdf/tag#"
+  internal static Str tagIri(Str name) { tagNamespace + Uri.encodeToken(name, Uri.sectionFrag) }
+
+  internal static const Str rdfNamespace := "http://xeto.dev/rdf#"
+
+  internal static const Str:Str vocabularyNamespaces := [
+    "xetoRdf":rdfNamespace,
+    "owl":"http://www.w3.org/2002/07/owl#",
+    "rdf":"http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs":"http://www.w3.org/2000/01/rdf-schema#",
+    "xsd":"http://www.w3.org/2001/XMLSchema#",
+    "sh":"http://www.w3.org/ns/shacl#",
+    "skos":"http://www.w3.org/2004/02/skos/core#",
+    "qudt":"http://qudt.org/schema/qudt/",
+    "unit":"http://qudt.org/vocab/unit/",
+    "currency":"http://qudt.org/vocab/currency/",
+    "quantitykind":"http://qudt.org/vocab/quantitykind/",
+  ]
 
   override This start()
   {
@@ -45,12 +71,7 @@ class RdfExporter : Exporter
 
   override This lib(Lib lib)
   {
-    this.curLib = lib
-    this.quantityKeys.clear
-    this.instanceMemberSpecs.clear
-    this.isSys = lib.name == "sys"
-    validateNamespaceVersions(lib)
-    prefixDefs(lib)
+    prepareLibrary(lib)
     if (instancesOnly)
     {
       lib.instances.each |x| { instance(x) }
@@ -63,7 +84,6 @@ class RdfExporter : Exporter
 
     if (isSys)
     {
-      sysDefs
       types = types.dup.moveTo(types.find { it.name == "Obj" }, 0)
     }
 
@@ -119,7 +139,7 @@ class RdfExporter : Exporter
 
   override This spec(Spec spec)
   {
-    this.isSys = spec.lib.name == "sys"
+    prepareLibrary(spec.lib)
     if (spec.isType) return cls(spec)
     if (spec.isGlobal) return global(spec)
     throw UnsupportedErr("RDF export target is neither a type nor a global: ${spec.qname}")
@@ -130,27 +150,39 @@ class RdfExporter : Exporter
 //////////////////////////////////////////////////////////////////////////
 
   ** Generate prefixes for libraries dependencies
-  private Void prefixDefs(Lib lib)
+  private Void prefixDefs(Lib? lib := null)
   {
-    w("# baseURI: ").w(libUri(lib)).nl
-    nl
-    w("@prefix owl: <http://www.w3.org/2002/07/owl#> .").nl
-    w("@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .").nl
-    w("@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .").nl
-    w("@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .").nl
-    w("@prefix sh: <http://www.w3.org/ns/shacl#> .").nl
-    w("@prefix skos: <http://www.w3.org/2004/02/skos/core#> .").nl
-    w("@prefix qudt: <http://qudt.org/schema/qudt/> .").nl
-    w("@prefix unit: <http://qudt.org/vocab/unit/> .").nl
-    w("@prefix currency: <http://qudt.org/vocab/currency/> .").nl
-    w("@prefix quantitykind: <http://qudt.org/vocab/quantitykind/> .").nl
+    if (lib != null)
+    {
+      // A temporary library need not be in the exporter's active namespace.
+      checkLibraryPrefix(lib.name)
+      w("# baseURI: ").w(libUri(lib)).nl
+      nl
+    }
+    vocabularyNamespaces.keys.sort.each |label|
+    {
+      w("@prefix ").w(label).w(": <").w(vocabularyNamespaces[label]).w("> .").nl
+    }
     // Effective shapes may contain slots contributed by any active namespace
     // library, including mixins whose owner is not a direct dependency.
     // Declare every active prefix so all emitted qnames are valid Turtle.
     libs := ns.libs.dup.sort |a, b| { a.name <=> b.name }
     libs.each |x| { prefixDef(x) }
-    if (!libs.any |x| { x.name == lib.name }) prefixDef(lib)
+    if (lib != null && !libs.any |x| { x.name == lib.name }) prefixDef(lib)
     nl
+    wrotePrefixes = true
+  }
+
+  internal static Void checkNamespacePrefixes(Namespace ns)
+  {
+    ns.versions.each |v| { checkLibraryPrefix(v.name) }
+  }
+
+  internal static Void checkLibraryPrefix(Str name)
+  {
+    uri := vocabularyNamespaces[name]
+    if (uri != null)
+      throw UnsupportedErr("Cannot export Xeto library '$name': prefix '${name}:' is reserved for <$uri>. Please report this conflict to the Haxall team.")
   }
 
   ** Generate prefix declaration for given library
@@ -183,19 +215,10 @@ class RdfExporter : Exporter
     w(
     Str<|sys:Class
            a rdfs:Class ;
-           a sh:NodeShape ;
            rdfs:comment "Xeto meta class" ;
            rdfs:label "Class"@en ;
            rdfs:subClassOf rdfs:Class ;
          .
-         sys:HasMarkerShape
-           a sh:NodeShape ;
-           sh:targetSubjectsOf sys:hasMarker ;
-           sh:property [
-              sh:path sys:hasMarker ;
-              sh:class sys:Marker ;
-           ]
-           .
   |>)
   }
 
@@ -205,6 +228,8 @@ class RdfExporter : Exporter
 
   private This cls(Spec x)
   {
+    // Include the shared sys vocabulary when exporting the root type on its own.
+    if (x.qname == "sys::Obj") sysDefs
     // Vocabulary is declared from slotsOwn below, but validation uses the
     // effective slot view so subclasses receive inherited constraints.
     props   := Spec[,]
@@ -223,7 +248,7 @@ class RdfExporter : Exporter
     // classes
     w("  a sys:Class ;").nl
     w("  a rdfs:Class ;").nl
-    if (isCustomScalar(x)) w("  a rdfs:Datatype ;").nl
+    if (isCustomScalar(x) || isLiteralEnum(x)) w("  a rdfs:Datatype ;").nl
 
     // Classes with effective constraints are also SHACL node shapes.
     if (hasShape) w("  a sh:NodeShape ;").nl
@@ -249,8 +274,7 @@ class RdfExporter : Exporter
     // label and comment properties
     labelAndDoc(x)
 
-    // Enum values are RDF string literals constrained by sh:in; they are not
-    // vocabulary individuals of their own.
+    // Enum entries use the enum datatype and sh:in on the slot.
     if (x.isEnum)
     {
       w(".").nl
@@ -340,16 +364,14 @@ class RdfExporter : Exporter
 
   private Void hasMarker(Spec slot)
   {
-    prop := isSys ? ":hasMarker" : "sys:hasMarker"
-    w("  ").w(prop).w(" ").qname(slot.qname).w(" ;").nl
+    w("  xetoRdf:hasMarker ").qname(slot.qname).w(" ;").nl
   }
 
   private Void markerShape(Spec slot)
   {
-    prop := isSys ? ":hasMarker" : "sys:hasMarker"
     w("  sh:property [").nl
-    w("    sh:path ").w(prop).w(" ;").nl
-    w("    sh:hasValue ").qname(slot.qname).w(" ;").nl
+    w("    sh:path xetoRdf:hasMarker ;").nl
+    w("    sh:hasValue <").w(tagIri(slot.name)).w("> ;").nl
     w("  ] ;").nl
   }
 
@@ -368,6 +390,14 @@ class RdfExporter : Exporter
       throw UnsupportedErr("RDF Interface mapping not supported for ${slot.qname} of ${type.qname}")
     if (type.isComp)
       throw UnsupportedErr("RDF runtime component mapping not supported for ${slot.qname} of ${type.qname}")
+
+    // A lookup record carries its id in its IRI. A nested Dict carries it on the blank node.
+    if (slot.name == "id" && type.isRef)
+    {
+      min := slot.isMaybe ? "" : "sh:minCount 1 ; "
+      w("  sh:or ( [ sh:nodeKind sh:IRI ] [ sh:nodeKind sh:BlankNode ; sh:property [ sh:path <").w(tagIri("id")).w("> ; sh:nodeKind sh:IRI ; ${min}sh:maxCount 1 ] ] ) ;").nl
+      return
+    }
 
     if (slot.isQuery)
     {
@@ -409,15 +439,18 @@ class RdfExporter : Exporter
     }
     else if (type.isRef || type.isMultiRef)
     {
-      of := slot.of(false)?.qname ?: "sys::Entity"
+      of := slot.of(false)?.qname
       sh["nodeKind"] = "sh:IRI"
-      sh["class"] = qnameToUri(of)
+      if (slot.name == "spec" && (of == null || of == "sys::Spec"))
+        sh["class"] = "rdfs:Class"
+      else
+        sh["class"] = of == null ? "sys:Entity" : qnameToUri(of)
       if (type.isMultiRef) hasMaxCount = false
     }
     else if (type.isEnum)
     {
       if (type.qname == "sys::UnitQuantity") sh["node"] = qnameToUri("sys::UnitQuantityShape")
-      else sh["datatype"] = "xsd:string"
+      else sh["datatype"] = scalarDatatype(type)
     }
     else if (type.isChoice)
     {
@@ -451,6 +484,7 @@ class RdfExporter : Exporter
     w("  sh:property [").nl
     w("    sh:path ")
     if (slot.isQuery) queryPath(slot)
+    else if (slot.name == "spec") w("sys:spec")
     else qname(slot.qname)
     w(" ;").nl
     sh.each |v, n| { w("    sh:").w(n).w(" ").w(v).w(" ;").nl }
@@ -581,11 +615,7 @@ class RdfExporter : Exporter
     lib := curLib
     if (lib == null || !qname.startsWith("${lib.name}::")) return null
     local := qname[qname.index("::") + 2..-1]
-    dot := local.index(".")
-    if (dot == null) return lib.spec(local, false)
-    parent := lib.spec(local[0..<dot], false)
-    if (parent == null) return null
-    return parent.slot(local[dot + 1..-1], false)
+    return XetoUtil.libSpec(lib, local)
   }
 
   private Bool isQuantityValueSlot(Spec slot)
@@ -792,7 +822,7 @@ class RdfExporter : Exporter
     type.enum.keys.sort.each |key, i|
     {
       if (i > 0) w(" ")
-      literal(key).w("^^xsd:string")
+      literal(key).w("^^").w(scalarDatatype(type))
     }
     w(") ;").nl
   }
@@ -847,6 +877,12 @@ class RdfExporter : Exporter
     }
   }
 
+  @NoDoc static Bool isLiteralEnum(Spec type)
+  {
+    type.isEnum && type.qname != "sys::Enum" && type.qname != "sys::Unit" &&
+      type.qname != "sys::UnitQuantity" && type.qname != "sys::TimeZone"
+  }
+
   private Str scalarDatatype(Spec type)
   {
     switch (type.qname)
@@ -863,8 +899,7 @@ class RdfExporter : Exporter
       case "sys::TimeZone": return "xsd:string"
     }
 
-    if (type.isEnum && type.qname != "sys::Unit" && type.qname != "sys::UnitQuantity")
-      return "xsd:string"
+    if (isLiteralEnum(type)) return qnameToUri(type.qname)
     if (isCustomScalar(type)) return qnameToUri(type.qname)
     throw UnsupportedErr("RDF scalar datatype not supported: ${type.qname}")
   }
@@ -1139,7 +1174,7 @@ class RdfExporter : Exporter
 
   private This prop(Spec x)
   {
-    if (x.isMarker) return propMarker(x)
+    if (x.type.isMarker) return propMarker(x)
     return propVal(x)
   }
 
@@ -1195,13 +1230,41 @@ class RdfExporter : Exporter
 // Instances
 //////////////////////////////////////////////////////////////////////////
 
+  ** Export a runtime snapshot using this library's resolved namespace.
+  ** The supplied records replace, rather than supplement, library instances.
+  This runtimeInstances(Lib lib, Dict[] records)
+  {
+    seen := Ref:Bool[:]
+    records.each |record| {
+      if (seen.containsKey(record.id)) throw ArgErr("Duplicate lookup record id: ${record.id}")
+      seen[record.id] = true
+    }
+    prepareLibrary(lib)
+    records.each |record| { instance(record) }
+    return this
+  }
+
+  private Void prepareLibrary(Lib lib)
+  {
+    // A temporary library can be exported before it belongs to ns.versions.
+    if (baseUri != null) checkProjectNamespace(lib.name, lib.version, lib)
+    this.curLib = lib
+    this.quantityKeys.clear
+    this.instanceMemberSpecs.clear
+    this.isSys = lib.name == "sys"
+    namespaceVersions(ns, lib)
+    prefixDefs(lib)
+  }
+
   override This instance(Dict instance)
   {
     id := instance.id
-
+    if (resolveSpec(id.id)?.qname == id.id)
+      throw ArgErr("lookup record ID @${id.id} is also the ID of a spec")
     spec := instanceSpec(instance)
+    if (!wrotePrefixes) prefixDefs()
     this.id(id).nl
-    w("  a ").w(isSys ? ":Entity" : "sys:Entity").w(", ").qname(spec.qname).w(" ;").nl
+    w("  a sys:Entity, ").qname(spec.qname).w(" ;").nl
     instanceMembers(instance, spec, "  ")
     spec.slots.each |s| { if (s.isChoice) instanceChoice(instance, s) }
     w(".").nl
@@ -1210,28 +1273,17 @@ class RdfExporter : Exporter
 
   private Void instanceMembers(Dict instance, Spec spec, Str indent)
   {
+    storedSpec := instance["spec"]
+    if (storedSpec != null)
+      instanceMember("sys:spec", ns.spec("sys::Obj"), storedSpec, indent)
     storedNames := Str:Bool[:]
     instance.each |val, name| { storedNames[name] = true }
-
-    choiceMarkers := Str:Bool[:]
-    spec.slots.each |slot|
-    {
-      if (!slot.isChoice) return
-      instanceChoiceSelections(instance, slot).each |selection|
-      {
-        selection.slots.each |marker|
-        {
-          if (marker.isMarker) choiceMarkers[marker.name] = true
-        }
-      }
-    }
 
     members := ns.reflect(instance, spec).members.dup
     members.sort |a, b| { instanceProperty(spec, a) <=> instanceProperty(spec, b) }
     members.each |member|
     {
       if (member.name == "id" || member.name == "spec" || member.isChoice) return
-      if (choiceMarkers.containsKey(member.name)) return
 
       slot := instanceMemberSpec(spec, member)
       val := storedNames.containsKey(member.name) ? member.val : null
@@ -1246,9 +1298,14 @@ class RdfExporter : Exporter
       // metadata such as `of` and size constraints remains on that wrapper.
       isMember := slot.isSlot || slot.isGlobal
       type := isMember && slot.type.isList ? slot : (isMember ? slot.type : slot)
+      if (val == Marker.val || !isMember)
+      {
+        instanceMember("<" + tagIri(member.name) + ">", type, val, indent)
+        return
+      }
       instanceProperties(slot, instanceProperty(spec, member)).each |property|
       {
-        instanceMember(property, type, val, indent)
+        instanceMember(qnameToUri(property), type, val, indent)
       }
     }
   }
@@ -1312,7 +1369,8 @@ class RdfExporter : Exporter
       throw UnsupportedErr("Ambiguous mixin property for ${parent.qname}.${member.name}: ${names}")
     }
     resolved := matches.vals.first ?: member.spec
-    instanceMemberSpecs[cacheKey] = resolved
+    // An undeclared field takes its type from the value in each record.
+    if (resolved.isSlot || resolved.isGlobal) instanceMemberSpecs[cacheKey] = resolved
     return resolved
   }
 
@@ -1320,14 +1378,14 @@ class RdfExporter : Exporter
   {
     if (val == Marker.val)
     {
-      w(indent).w(isSys ? ":hasMarker" : "sys:hasMarker").w(" ").qname(property).w(" ;").nl
+      w(indent).w("xetoRdf:hasMarker ").w(property).w(" ;").nl
       return
     }
 
     if (type.isRef)
     {
       ref := val as Ref ?: throw UnsupportedErr("Expected Ref for ${property}, not ${val.typeof}")
-      w(indent).qname(property).w(" ").id(ref).w(" ;").nl
+      instanceRefValue(property, ref, indent)
       return
     }
 
@@ -1339,7 +1397,7 @@ class RdfExporter : Exporter
 
     if (type.qname == "sys::TimeZone")
     {
-      w(indent).qname(property).w(" ")
+      w(indent).w(property).w(" ")
       typedLiteral(val, type, property)
       w(" ;").nl
       return
@@ -1350,29 +1408,20 @@ class RdfExporter : Exporter
       if (type.qname == "sys::Unit")
       {
         unit := val as Unit ?: throw UnsupportedErr("Expected Unit for ${property}, not ${val.typeof}")
-        w(indent).qname(property).w(" ").w(qudt.unit(unit)).w(" ;").nl
+        w(indent).w(property).w(" ").w(qudt.unit(unit)).w(" ;").nl
         return
       }
       if (type.qname == "sys::UnitQuantity")
       {
         quantity := val as UnitQuantity
           ?: throw UnsupportedErr("Expected UnitQuantity for ${property}, not ${val.typeof}")
-        w(indent).qname(property).w(" ").qname("sys::UnitQuantity.${quantity.name}").w(" ;").nl
+        w(indent).w(property).w(" ").qname("sys::UnitQuantity.${quantity.name}").w(" ;").nl
         return
       }
-      // haystack fidelity carries an enum value as its Str key
-      key := val as Str
-      if (key == null)
-      {
-        scalar := val as Scalar
-          ?: throw UnsupportedErr("Expected ${type.qname} enum value for ${property}, not ${val.typeof}")
-        if (scalar.qname != type.qname)
-          throw UnsupportedErr("Expected ${type.qname} enum value for ${property}, not ${scalar.qname}")
-        key = scalar.val
-      }
-      if (type.enum.spec(key, false) == null)
-        throw UnsupportedErr("Invalid ${type.qname} value: ${key}")
-      w(indent).qname(property).w(" ").literal(key).w("^^xsd:string ;").nl
+      actual := instanceValueSpec(val) ?: throw UnsupportedErr("Unknown type for ${property}: ${val.typeof}")
+      w(indent).w(property).w(" ")
+      typedLiteral(val, actual, property)
+      w(" ;").nl
       return
     }
 
@@ -1385,7 +1434,9 @@ class RdfExporter : Exporter
     if (type.isDict)
     {
       nested := val as Dict ?: throw UnsupportedErr("Expected Dict for ${property}, not ${val.typeof}")
-      instanceNested(property, nested, indent)
+      w(indent).w(property).w(" ")
+      inlineDict(nested, type, indent)
+      w(" ;").nl
       return
     }
 
@@ -1394,10 +1445,12 @@ class RdfExporter : Exporter
       num := val as Number
       if (type.qname == "sys::Number" && num != null && num.unit != null)
       {
-        instanceQuantityValue(property, num, indent)
+        w(indent).w(property).w(" [").nl
+        quantityMembers(property, num, indent)
+        w(indent).w("] ;").nl
         return
       }
-      w(indent).qname(property).w(" ")
+      w(indent).w(property).w(" ")
       typedLiteral(val, type, property)
       w(" ;").nl
       return
@@ -1415,15 +1468,13 @@ class RdfExporter : Exporter
     throw UnsupportedErr("RDF instance value mapping not supported for ${property} of ${type.qname}")
   }
 
-  private Void instanceQuantityValue(Str property, Number num, Str indent)
+  private Void quantityMembers(Str property, Number num, Str indent)
   {
     unit := num.unit ?: throw UnsupportedErr("Expected unit-bearing Number for ${property}")
     value := doubleLexical(num.toFloat.toStr, property)
-    w(indent).qname(property).w(" [").nl
     w(indent).w("  a qudt:QuantityValue ;").nl
     w(indent).w("  qudt:numericValue ").literal(value).w("^^xsd:double ;").nl
     w(indent).w("  qudt:unit ").w(qudt.unit(unit)).nl
-    w(indent).w("] ;").nl
   }
 
   private Void instanceMultiRef(Str property, Obj val, Str indent)
@@ -1458,23 +1509,34 @@ class RdfExporter : Exporter
 
   private Void instanceRefValue(Str property, Ref ref, Str indent)
   {
-    w(indent).qname(property).w(" ").id(ref).w(" ;").nl
+    w(indent).w(property).w(" ").id(ref).w(" ;").nl
   }
 
-  private Void instanceNested(Str property, Dict nested, Str indent)
+  private Void inlineDict(Dict nested, Spec context, Str indent)
   {
-    nestedId := nested["id"] as Ref
+    w("[").nl
+    inlineMembers(nested, context, indent)
+    w(indent).w("]")
+  }
+
+  private Void inlineMembers(Dict nested, Spec context, Str indent)
+  {
+    nestedSpec := !nested.has("spec") && context.isDict ? context : instanceSpec(nested)
+    w(indent).w("  a ").qname(nestedSpec.qname).w(" ;").nl
+    nestedId := nested["id"]
     if (nestedId != null)
     {
-      w(indent).qname(property).w(" ").id(nestedId).w(" ;").nl
-      return
+      w(indent).w("  <").w(tagIri("id")).w("> ")
+      type := instanceValueSpec(nestedId)
+      if (nestedId is Ref) id(nestedId)
+      else if (type != null && type.isScalar && !type.isMarker &&
+               type.qname != "sys::Unit" && type.qname != "sys::UnitQuantity" &&
+               (nestedId as Number)?.unit == null)
+        typedLiteral(nestedId, type, "id")
+      else w("[]")
+      w(" ;").nl
     }
-
-    nestedSpec := instanceSpec(nested)
-    w(indent).qname(property).w(" [").nl
-    w(indent).w("  a ").qname(nestedSpec.qname).w(" ;").nl
     instanceMembers(nested, nestedSpec, indent + "  ")
-    w(indent).w("] ;").nl
   }
 
   private Void instanceList(Str property, Spec listType, Obj val, Str indent)
@@ -1483,7 +1545,7 @@ class RdfExporter : Exporter
     of := listType.of(false)
     validateListItemType(listType, of)
 
-    w(indent).qname(property).w(" (")
+    w(indent).w(property).w(" (")
     if (!items.isEmpty) nl
     items.each |item|
     {
@@ -1514,18 +1576,7 @@ class RdfExporter : Exporter
     if (type.isDict)
     {
       nested := item as Dict ?: throw UnsupportedErr("Expected Dict item for ${property}, not ${item.typeof}")
-      nestedId := nested["id"] as Ref
-      if (nestedId != null)
-      {
-        id(nestedId)
-        return
-      }
-
-      nestedSpec := instanceSpec(nested)
-      w("[").nl
-      w(indent).w("  a ").qname(nestedSpec.qname).w(" ;").nl
-      instanceMembers(nested, nestedSpec, indent + "  ")
-      w(indent).w("]")
+      inlineDict(nested, type, indent)
       return
     }
 
@@ -1578,11 +1629,14 @@ class RdfExporter : Exporter
 // Utils
 //////////////////////////////////////////////////////////////////////////
 
+  private Bool wrotePrefixes
   private Lib? curLib
   private Str:Spec instanceMemberSpecs := [:]
   private Bool instancesOnly
   private Bool schemaOnly
   private Str? baseUri
+  private [Str:Str]? sourceIdByIri
+  private Str? indexedNamespace
   private Str:Bool quantityKeys := [:]
   private RdfQudtMap? qudtRef
 
@@ -1592,9 +1646,48 @@ class RdfExporter : Exporter
   }
 
   ** Convert library to its RDF URI
-  private Str libUri(Lib lib)
+  internal static Str libUri(Lib lib)
   {
-    "http://xeto.dev/rdf/${lib.name}-${lib.version}"
+    libUriForVersion(lib.name, lib.version)
+  }
+
+  internal static Str libUriForVersion(Str name, Version version) { "http://xeto.dev/rdf/${name}-$version" }
+
+  private Void checkProjectNamespace(Str name, Version version, Lib? current := null)
+  {
+    namespace := "http://xeto.dev/rdf/${name}-${version}#"
+    if (baseUri == namespace)
+      throw ArgErr("project baseUri ${baseUri} equals the active library namespace for $name")
+    // Encoded local IDs cannot introduce the library namespace's '#' separator.
+    if (!baseUri.startsWith(namespace) || indexedNamespace == namespace) return
+    indexedNamespace = namespace
+    sourceIdByIri = [:]
+    lib := current ?: ns.lib(name)
+    lib.specs.each |spec| { indexSpecId(namespace, spec) }
+    lib.eachInstance |rec| { registerQualifiedId(namespace, rec.id.id) }
+  }
+
+  private Void indexSpecId(Str namespace, Spec spec)
+  {
+    registerQualifiedId(namespace, spec.qname)
+    spec.slotsOwn.each |slot| { indexSpecId(namespace, slot) }
+    spec.globalsOwn.each |slot| { indexSpecId(namespace, slot) }
+  }
+
+  private Void registerQualifiedId(Str namespace, Str qname)
+  {
+    local := qname[qname.index("::")+2..-1]
+    registerId(qname, namespace + Uri.encodeToken(local, Uri.sectionFrag))
+  }
+
+  private Void registerId(Str id, Str iri)
+  {
+    ids := sourceIdByIri
+    if (ids == null || !iri.startsWith(baseUri)) return
+    previous := ids[iri]
+    if (previous == null) ids[iri] = id
+    else if (previous != id)
+      throw ArgErr("Xeto IDs @${previous} and @${id} both map to $iri with project baseUri $baseUri")
   }
 
   ** Output a library name as a prefix; turtle spec isn't clear what
@@ -1627,13 +1720,18 @@ class RdfExporter : Exporter
       // an unqualified ref such as a folio rec id mints its IRI from the
       // baseUri opt; without the opt we stay fail-closed
       if (baseUri != null)
-        return w("<").w(baseUri).w(Uri.encodeToken(qname, Uri.sectionFrag)).w(">")
+      {
+        iri := baseUri + Uri.encodeToken(qname, Uri.sectionFrag)
+        registerId(qname, iri)
+        return w("<").w(iri).w(">")
+      }
       throw UnsupportedErr("RDF instance id or reference is not library-qualified: ${qname}")
     }
 
     libName := qname[0..<sep]
     local := qname[sep + 2..-1]
     lib := requireLibrary(libName)
+    if (sourceIdByIri != null) registerQualifiedId(libUri(lib) + "#", qname)
 
     // Keep ordinary Xeto qnames readable. Ref ids may also contain schemes
     // such as `op:name` and `filetype:json`; those are legal RDF fragments
@@ -1675,7 +1773,7 @@ class RdfExporter : Exporter
 
   ** A Namespace promises one pinned version per library. Check that invariant
   ** explicitly so RDF export also fails closed for custom Namespace providers.
-  private Void validateNamespaceVersions(Lib lib)
+  internal static Str:Version namespaceVersions(Namespace ns, Lib lib)
   {
     selected := Str:Version[:]
     selected[lib.name] = lib.version
@@ -1686,10 +1784,11 @@ class RdfExporter : Exporter
         throw UnsupportedErr("Ambiguous Xeto library version for ${libVersion.name}: ${previous} and ${libVersion.version}")
       selected[libVersion.name] = libVersion.version
     }
+    return selected
   }
 
   ** Return true when a local name can follow a Turtle prefix without escaping.
-  private Bool isSafePrefixedLocal(Str local)
+  internal static Bool isSafePrefixedLocal(Str local)
   {
     if (local.isEmpty || local.endsWith(".")) return false
     return local.all |char, index|
