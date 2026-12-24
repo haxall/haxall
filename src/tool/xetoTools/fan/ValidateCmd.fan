@@ -101,7 +101,7 @@ internal class ValidateCmd : XetoCmd
     if (graph) optsMap["graph"] = Marker.val
     if (ignoreRefs) optsMap["ignoreRefs"] = Marker.val
 
-    cx := DataCmdContext(recsById, recs)
+    cx := DataCmdContext(ns, recsById, recs)
     Actor.locals[ActorContext.actorLocalsKey] = cx
     this.report = ns.validateAll(recs, Etc.makeDict(optsMap))
     Actor.locals.remove(ActorContext.actorLocalsKey)
@@ -175,8 +175,9 @@ internal class ValidateCmd : XetoCmd
 ** Context to resolve refs and filters against the input data set
 internal class DataCmdContext : HaystackContext
 {
-  new make([Ref:Dict] recsById, Dict[] recs)
+  new make(Namespace ns, [Ref:Dict] recsById, Dict[] recs)
   {
+    this.ns = ns
     this.recsById = recsById
     this.recs = recs
   }
@@ -200,6 +201,7 @@ internal class DataCmdContext : HaystackContext
 
   override xeto::Dict toDict() { Etc.dict0 }
 
+  override const Namespace ns
   [Ref:Dict] recsById
   Dict[] recs
 }

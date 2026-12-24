@@ -32,7 +32,7 @@ abstract class AxonContext : HaystackContext, CompContext
 //////////////////////////////////////////////////////////////////////////
 
   ** Xeto namespace
-  abstract Namespace ns()
+  abstract override Namespace ns()
 
   ** Definition namespace - deprecated
   @NoDoc abstract DefNamespace defs()

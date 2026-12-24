@@ -454,8 +454,7 @@ const class MNamespace : Namespace, CNamespace
 
   override Obj? queryWhile(Dict subject, Spec query, Dict? opts, |Dict->Obj?| f)
   {
-    cx := XetoContext.cur(false) ?: NilXetoContext.val
-    return Query(this, cx, opts).query(subject, query).eachWhile(f)
+    Query(this, curCx, opts).query(subject, query).eachWhile(f)
   }
 
   override Obj? instantiate(Spec spec, Dict? opts := null)
@@ -492,7 +491,7 @@ const class MNamespace : Namespace, CNamespace
   ** Current thread's XetoContext or nil context
   private XetoContext curCx()
   {
-    XetoContext.cur(false) ?: NilXetoContext.val
+    XetoContext.cur(false) ?: NilXetoContext(this)
   }
 
 //////////////////////////////////////////////////////////////////////////

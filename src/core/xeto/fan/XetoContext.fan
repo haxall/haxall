@@ -14,6 +14,9 @@ using concurrent
 @Js
 mixin XetoContext : ActorContext
 {
+  ** Namespace of the recs this context reads.  
+  abstract Namespace ns()
+
   ** Read a data record by id or return null
   @NoDoc abstract Dict? xetoReadById(Obj id)
 
@@ -38,7 +41,14 @@ mixin XetoContext : ActorContext
 @NoDoc @Js
 const class NilXetoContext : XetoContext
 {
+  ** Nil context with no namespace
   static const NilXetoContext val := make
+
+  ** Make with no data for the given namespace
+  new make(Namespace? ns := null) { this.nsRef = ns }
+
+  override Namespace ns() { nsRef ?: throw UnsupportedErr("Nil context has no ns") }
+  private const Namespace? nsRef
   override Dict? xetoReadById(Obj id) { null }
   override Obj? xetoReadAllEachWhile(Str filter, |Dict->Obj?| f) { null }
   override Bool xetoFits(Str spec, Dict rec) { false }

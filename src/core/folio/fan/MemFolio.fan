@@ -73,7 +73,7 @@ using haystack
   private Obj? eachWhileImpl(Filter filter, Bool trashOnly, FolioReader reader)
   {
     map := this.map
-    cx := MemFolioContext(this) |Ref id->Dict?| { map.get(id) }
+    cx := MemFolioContext(this, map)
     return map.eachWhile |Dict rec->Obj?|
     {
       if (!filter.matches(rec, cx)) return null
@@ -87,9 +87,17 @@ using haystack
 ** MemFolioContext
 **************************************************************************
 
-internal class MemFolioContext : PatherContext
+internal class MemFolioContext : HaystackContext
 {
-  new make(MemFolio folio, |Ref->Dict?| pather) : super(pather) { this.folio = folio }
+  new make(MemFolio folio, ConcurrentMap map) { this.folio = folio; this.map = map }
+
+  override Namespace ns() { folio.hooks.ns }
+
+  override Dict? deref(Ref id) { map.get(id) }
+
+  override FilterInference inference() { FilterInference.nil }
+
+  override Dict toDict() { Etc.dict0 }
 
   override Bool xetoFits(Str specName, Dict rec)
   {
@@ -98,4 +106,5 @@ internal class MemFolioContext : PatherContext
   }
 
   private MemFolio folio
+  private ConcurrentMap map
 }

@@ -61,7 +61,7 @@ internal class Validate : Step
 internal class CompileValidator : Validator
 {
   new make(MXetoCompiler c, ValidateRules rules)
-    : super(c.ns, NilXetoContext.val, toOpts(c), rules)
+    : super(c.ns, NilXetoContext(c.ns), toOpts(c), rules)
   {
     this.compiler = c
     this.lib      = c.mode.isLib ? c.lib.asm : null

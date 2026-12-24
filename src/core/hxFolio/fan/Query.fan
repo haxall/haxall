@@ -44,6 +44,8 @@ internal class Query : HaystackContext
     return doMakePlan(index, filter, false)
   }
 
+  override Namespace ns() { folio.hooks.ns }
+
   @NoDoc override Bool xetoFits(Str specName, xeto::Dict rec)
   {
     ns := folio.hooks.ns(false)

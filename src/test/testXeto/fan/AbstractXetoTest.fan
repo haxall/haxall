@@ -286,6 +286,7 @@ class TestContext : XetoContext
     return recs.vals.eachWhile |r| { fq.matches(r) ? f(r) : null }
   }
   override Bool xetoFits(Str spec, Dict rec) { false }
+  override Namespace ns() { throw UnsupportedErr() }
   Ref:Dict recs := [:]
 }
 

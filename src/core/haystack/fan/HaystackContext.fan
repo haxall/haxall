@@ -51,6 +51,7 @@ mixin HaystackContext : XetoContext
 @Js
 internal const class NilContext : HaystackContext
 {
+  override Namespace ns() { throw UnsupportedErr("Nil context has no ns") }
   override Dict? deref(Ref id) { null }
   override FilterInference inference() { FilterInference.nil }
   override Dict toDict() { Etc.dict0 }
@@ -64,7 +65,8 @@ internal const class NilContext : HaystackContext
 @NoDoc @Js
 class PatherContext : HaystackContext
 {
-  new make(|Ref->Dict?| pather) { this.pather = pather }
+  new make(Namespace ns, |Ref->Dict?| pather) { this.ns = ns; this.pather = pather }
+  override const Namespace ns
   override Dict? deref(Ref id) { pather(id) }
   private |Ref->Dict?| pather
   override FilterInference inference() { FilterInference.nil }

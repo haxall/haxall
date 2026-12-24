@@ -547,7 +547,8 @@ class FilterTest : HaystackTest
   {
     f := Filter(filter)
     pather := |Ref r->Dict?| { recs.find |x| { x->dis == r.id } }
-    actual := recs.findAll |r| { f.matches(r, PatherContext(pather)) }
+    cx := PatherContext(XetoEnv.cur.resolveNamespace(["sys"]), pather)
+    actual := recs.findAll |r| { f.matches(r, cx) }
 
     verifyEq(actual.size, expected.size)
     actual.each |r, i| { verifySame(r, expected[i]) }
