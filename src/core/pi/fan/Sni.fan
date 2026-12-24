@@ -21,6 +21,11 @@ using haystack
 ** "?view=table" or "#L10".  It is not a place to go to: add it to an
 ** absolute sni with `plus`.
 **
+** The string is the normalized form of a `sys::Uri`: the characters that
+** end a section are escaped with a backslash, and a "%" is plain text.
+** Build an sni from text with `plusName`, `set` and `setFrag`, which
+** escape it.  `tail`, `get` and `frag` are the text without escapes.
+**
 @Js
 const class Sni
 {
@@ -54,17 +59,6 @@ const class Sni
     }
     if (norm) s = normRef(id).id
     return fromStr("/db/${s}")
-  }
-
-  ** Construct the sni of a set of recs: every rec of a type, or only
-  ** those that match a filter.  Use "sys::Entity" for recs of any type.
-  ** See `recFilter`.
-  **
-  **     /db/ph::Equip
-  **     /db/ph::Equip/siteRef == @abc
-  @NoDoc static Sni fromRecs(Str of, Filter? filter := null)
-  {
-    fromStr(filter == null ? "/db/$of" : "/db/$of/" + escapeSeg(filter.toStr))
   }
 
   ** Coerce object to Sni instance
@@ -112,9 +106,18 @@ const class Sni
     seg := StrBuf()
     paramKey := ""
     isDir := false
+    isRaw := false  // may have text that is not escaped as we write it
     for (i := 1; i < len; ++i)
     {
       ch := s[i]
+      if (ch == '\\')
+      {
+        if (section == 0 || i+1 >= len) throw Err()
+        seg.addChar(ch).addChar(s[++i])
+        isRaw = true
+        continue
+      }
+      if (ch == '\$') isRaw = true
       switch (section)
       {
         // provider
@@ -126,7 +129,7 @@ const class Sni
 
         // tail segments
         case 1:
-          if (ch == '/') { str := seg.toStr; if (!str.isEmpty) tail.add(str); seg.clear }
+          if (ch == '/') { str := seg.toStr; if (str.isEmpty) isRaw = true; else tail.add(str); seg.clear }
           else if (ch == '?') { str := seg.toStr; if (str.isEmpty) isDir = true; else tail.add(str); seg.clear; section = 2 }
           else if (ch == '#') { str := seg.toStr; if (str.isEmpty) isDir = true; else tail.add(str); seg.clear; section = 4 }
           else seg.addChar(ch)
@@ -134,7 +137,8 @@ const class Sni
         // param key
         case 2:
           if (ch == '=') { paramKey = seg.toStr; seg.clear; section = 3 }
-          else if (ch == '#') { seg.clear; section = 4 }
+          else if (ch == '#') { seg.clear; section = 4; isRaw = true }
+          else if (ch == '&') { seg.clear; isRaw = true }  // key with no value
           else seg.addChar(ch)
 
         // param value
@@ -165,18 +169,28 @@ const class Sni
         str := seg.toStr
         if (!str.isEmpty) tail.add(str)
         else isDir = true
+      case 2: isRaw = true
       case 3:
         if (params.isEmpty) params = Str:Str[:] { ordered = true }
         params[paramKey] = seg.toStr
       case 4:
         str := seg.toStr
-        if (!str.isEmpty) frag = str
+        if (str.isEmpty) isRaw = true; else frag = str
     }
 
     // a relative sni must have something to add
     if (s[0] != '/' && params.isEmpty && frag == null) throw Err()
 
+    // a Uri would read this as a host
+    if (provider.isEmpty && (!tail.isEmpty || isDir)) throw Err()
+
+    if (!isRaw) return makeFields(s, provider, tail, params, isDir, frag)
+
+    // write it again so that the same sni always has the same string
+    norm := Str:Str[:] { ordered = true }
+    params.each |v, k| { norm[escapeKey(Uri.unescapeToken(k))] = isSpillVal(v) ? v : escapeVal(unescapeVal(v)) }
     return makeFields(s, provider, tail, params, isDir, frag)
+      .rebuild(tail.map |x->Str| { Uri.unescapeToken(x) }, norm, isDir, frag == null ? null : Uri.unescapeToken(frag))
   }
 
   private new makeFields(Str str, Str provider, Str[] tail, Str:Str params, Bool isDir, Str? frag, Dict spills := Etc.dict0)
@@ -198,6 +212,7 @@ const class Sni
     return makeFields(str, provider, tail, params, isDir, frag, spills)
   }
 
+  ** The tail and frag are text, but the params are as in the string
   private Sni rebuild(Str[] tail, Str:Str params, Bool dir := this.isDir, Str? frag := this.frag)
   {
     if (isRel && (!tail.isEmpty || dir)) throw UnsupportedErr("Relative sni: $str")
@@ -207,7 +222,7 @@ const class Sni
     {
       s.add(provider)
     }
-    tail.each |seg| { s.addChar('/').add(seg) }
+    tail.each |seg| { s.addChar('/').add(escapeSeg(seg)) }
     if (dir) s.addChar('/')
     if (!params.isEmpty)
     {
@@ -218,7 +233,7 @@ const class Sni
         s.add(k).addChar('=').add(v)
       }
     }
-    if (frag != null) s.addChar('#').add(frag)
+    if (frag != null) s.addChar('#').add(escapeFrag(frag))
     return makeFields(s.toStr, provider, tail, params, dir, frag, spills)
   }
 
@@ -281,14 +296,15 @@ const class Sni
   **     /files/lib/doc.xeto/Specs.md => "file"
   const Str provider
 
-  ** Tail as list of path segments after the provider.
+  ** Tail as list of path segments after the provider.  Each segment
+  ** is the text without escapes.
   ** Returns empty list if no tail.
   **
   **     /db/ph::Equip/abc-123 => ["ph::Equip", "abc-123"]
   **     /files/lib/doc.xeto/Specs.md => ["lib", "doc.xeto", "Specs.md"]
   const Str[] tail
 
-  ** Tail as the full string after the provider.
+  ** Tail as the full string after the provider, with its escapes.
   ** Returns empty string if no tail.
   **
   **     /db/ph::Equip/abc-123 => "ph::Equip/abc-123"
@@ -296,9 +312,24 @@ const class Sni
   Str tailStr()
   {
     s := StrBuf()
-    tail.each |seg, i| { if (i > 0) s.addChar('/'); s.add(seg) }
+    tail.each |seg, i| { if (i > 0) s.addChar('/'); s.add(escapeSeg(seg)) }
     if (isDir) s.addChar('/')
     return s.toStr
+  }
+
+  ** Tail as the uri of a file that starts with a slash.  Raise an
+  ** `sys::UnresolvedErr` if a segment is not a file name, so that a name
+  ** never reaches some other dir.
+  @NoDoc Uri tailUri()
+  {
+    s := StrBuf()
+    tail.each |seg|
+    {
+      if (isDots(seg) || seg.any |c| { c == '/' || c == '\\' }) throw UnresolvedErr("Invalid file name: $str")
+      s.addChar('/').add(escapeSeg(seg))
+    }
+    if (isDir || tail.isEmpty) s.addChar('/')
+    return s.toStr.toUri
   }
 
   ** Is this a relative sni, which has only params, a fragment or
@@ -320,8 +351,8 @@ const class Sni
     return provider
   }
 
-  ** Query parameters parsed as key-value map, with each value as it
-  ** is written in the uri: escaped, or a "$key" spill placeholder.
+  ** Query parameters parsed as key-value map, with each key and value
+  ** as in the string: escaped, or a "$key" spill placeholder.
   ** Use [get] for a value.  Returns empty map if no params.
   const Str:Str params
 
@@ -329,8 +360,8 @@ const class Sni
   ** value is unescaped; a spilled param is its "$key" placeholder.
   @Operator Str? get(Str name)
   {
-    s := params[name]
-    return s == null || isSpill(name) ? s : unescape(s)
+    s := params[escapeKey(name)]
+    return s == null || isSpillVal(s) ? s : unescapeVal(s)
   }
 
   ** Get the "view" parameter
@@ -342,7 +373,7 @@ const class Sni
   ** are not available (string-only reparse).  See [setSel].
   Ref[]? sel()
   {
-    s := params["sel"]
+    s := get("sel")
     if (s == null) return null
     if (isSpill("sel")) return spill("sel") as Ref[]
     acc := Ref[,]
@@ -350,39 +381,8 @@ const class Sni
     return acc
   }
 
-  ** Filter for the recs if this is the sni of a set of recs, or null
-  ** if it is not.  It has the type of the recs too.  See `fromRecs`.
-  @NoDoc Filter? recFilter()
-  {
-    if (!isRecs) return null
-    f := setFilter
-    if (tail[0] == anyRec) return f ?: Filter.has("id")
-    fits := Filter.fits(tail[0])
-    return f == null ? fits : fits.and(f)
-  }
-
-  ** Return the sni for the recs of this set that match a filter too.
-  ** This must be the sni of a set of recs.
-  @NoDoc Sni addRecFilter(Filter f)
-  {
-    if (!isRecs) throw UnsupportedErr("Not recs: $str")
-    return fromRecs(tail[0], setFilter?.and(f) ?: f)
-  }
-
-  ** Is this the sni of a set of recs, not a single rec or a selection
-  @NoDoc Bool isRecs()
-  {
-    provider == "db" && (tail.size == 1 || tail.size == 2) && tail[0].contains("::") && params["sel"] == null
-  }
-
-  ** Filter in the path or null
-  private Filter? setFilter() { tail.size < 2 ? null : Filter.fromStr(unescapeSeg(tail[1])) }
-
-  ** Type for a set that has recs of any type
-  private static const Str anyRec := "sys::Entity"
-
-  ** Fragment identifier for location within the subject.
-  ** Null if no fragment.
+  ** Fragment identifier for location within the subject, as the text
+  ** without escapes.  Null if no fragment.
   **
   **     /files/lib.xeto#L10 => "L10"
   **     /files/lib.xeto#L10,5-L20,3 => "L10,5-L20,3"
@@ -445,11 +445,12 @@ const class Sni
       return Ref(tail[0])
     buf := StrBuf(str.size+16)
     buf.add("sni:").add(provider).addChar(':')
-    tail.each |seg, i| { if (i > 0) buf.add("~2f"); Ref.tildeEncode(buf, seg) }
+    tail.each |seg, i| { if (i > 0) buf.add("~2f"); Ref.tildeEncode(buf, escapeSeg(seg)) }
     return Ref(buf.toStr)
   }
 
-  ** Convert to a URI
+  ** Convert to a URI.  The string of the sni is the string of the uri,
+  ** so the reverse is `fromStr` of its `toStr`.
   Uri toUri() { str.toUri }
 
   ** To item
@@ -502,26 +503,27 @@ const class Sni
   ** so it may have any character.  If val is null, the param is
   ** removed.  Returns this if unchanged.  A value the param spilled
   ** is removed.
-  Sni set(Str name, Str? val) { setRaw(name, val == null ? null : escape(val)) }
+  Sni set(Str name, Str? val) { setRaw(name, val == null ? null : escapeVal(val)) }
 
   ** Set a param to its text in the uri
   private Sni setRaw(Str name, Str? val)
   {
+    name = escapeKey(name)
     cur := params[name]
     if (cur == val) return this
     newParams := params.dup
     if (val != null) newParams[name] = val
     else newParams.remove(name)
     sni := rebuild(tail, newParams)
-    return cur != null && cur.startsWith("\$") ? sni.replaceSpills(Etc.dictRemove(spills, cur[1..-1])) : sni
+    return isSpillVal(cur) ? sni.replaceSpills(Etc.dictRemove(spills, cur[1..-1])) : sni
   }
 
   ** Is the param a "$key" spill placeholder
-  Bool isSpill(Str name) { params[name]?.startsWith("\$") ?: false }
+  Bool isSpill(Str name) { isSpillVal(params[escapeKey(name)]) }
 
   ** Value of a param that was spilled, or null if the param is not
   ** spilled or its value is not available (string-only reparse)
-  Obj? spill(Str name) { isSpill(name) ? spills[params[name][1..-1]] : null }
+  Obj? spill(Str name) { isSpill(name) ? spills[get(name)[1..-1]] : null }
 
   ** Return new Sni with the param set to a "$key" placeholder and
   ** the value in [spills]
@@ -532,30 +534,59 @@ const class Sni
     return sni.setRaw(name, "\$$key").replaceSpills(Etc.dictSet(sni.spills, key, val.toImmutable))
   }
 
-  ** Escape the characters that end a param value or start a spill
-  private static Str escape(Str s)
-  {
-    if (!s.any |c| { c == '%' || c == '&' || c == '#' || c == '\$' }) return s
-    return s.replace("%", "%25").replace("&", "%26").replace("#", "%23").replace("\$", "%24")
-  }
-
-  ** Reverse of `escape`
-  private static Str unescape(Str s)
-  {
-    if (!s.contains("%")) return s
-    return s.replace("%26", "&").replace("%23", "#").replace("%24", "\$").replace("%25", "%")
-  }
-
-  ** Escape the characters that end a segment of the path
+  ** Escape a path segment
   private static Str escapeSeg(Str s)
   {
-    s.replace("%", "%25").replace("/", "%2F").replace("?", "%3F").replace("#", "%23").replace("\\", "%5C")
+    if (s.isEmpty) throw ArgErr("Empty name")
+    return escape(s, segChars)
   }
 
-  ** Reverse of `escapeSeg`
-  private static Str unescapeSeg(Str s)
+  ** A Uri resolves "." and "..", so neither can be a name
+  private static Str checkName(Str s)
   {
-    s.replace("%2F", "/").replace("%3F", "?").replace("%23", "#").replace("%5C", "\\").replace("%25", "%")
+    if (isDots(s)) throw ArgErr("Invalid name: $s")
+    return s
+  }
+
+  private static Bool isDots(Str s) { s == "." || s == ".." }
+
+  private static Str escapeKey(Str s) { escape(s, queryChars) }
+
+  ** Escape a param value.  A "$" at the start is doubled, since "$key"
+  ** is a spill placeholder.
+  private static Str escapeVal(Str s)
+  {
+    x := escape(s, queryChars)
+    return x.startsWith("\$") ? "\$" + x : x
+  }
+
+  ** Reverse of `escapeVal`
+  private static Str unescapeVal(Str s)
+  {
+    Uri.unescapeToken(s.startsWith("\$\$") ? s[1..-1] : s)
+  }
+
+  private static Str escapeFrag(Str s) { escape(s, fragChars) }
+
+  ** Put a backslash before each of the given characters.  These are
+  ** only the characters that end a section, so most text has no
+  ** escapes.  The reverse is `sys::Uri.unescapeToken`.
+  private static Str escape(Str s, Str chars)
+  {
+    if (!s.any |c| { chars.containsChar(c) }) return s
+    buf := StrBuf(s.size+8)
+    s.each |c| { if (chars.containsChar(c)) buf.addChar('\\'); buf.addChar(c) }
+    return buf.toStr
+  }
+
+  private static const Str segChars   := "\\/?#"
+  private static const Str queryChars := "\\&=;#"
+  private static const Str fragChars  := "\\"
+
+  ** Is the param value in the string a "$key" spill placeholder
+  private static Bool isSpillVal(Str? s)
+  {
+    s != null && s.size > 1 && s[0] == '$' && s[1].isAlphaNum
   }
 
   ** Set view name
@@ -581,23 +612,24 @@ const class Sni
     return makeFields(str, provider, tail, params, isDir, frag, newSpills)
   }
 
-  ** First unused spill key "a", "b", "c"...
+  ** First unused spill key "a" to "z"
   private static Str spillKey(Dict spills)
   {
-    for (i := 0; true; ++i)
+    for (c := 'a'; c <= 'z'; ++c)
     {
-      key := ('a' + i).toChar
+      key := c.toChar
       if (spills.missing(key)) return key
     }
-    throw Err()
+    throw ArgErr("Too many spills")
   }
 
-  ** Append a name to the tail path, dropping any params.
+  ** Append a name to the tail path, dropping any params.  The name is
+  ** escaped, so it may have any character.  It cannot be "." or "..".
   **
   **     /dev/a/b?view=xxx plusName("c.txt") => /dev/a/b/c.txt
   Sni plusName(Str name)
   {
-    rebuild(tail.dup.add(name), emptyParams, false)
+    rebuild(tail.dup.add(checkName(name)), emptyParams, false)
   }
 
   ** Parent container, dropping any params and frag.  The parent of
@@ -622,21 +654,25 @@ const class Sni
     return rebuild(tail, emptyParams, true)
   }
 
-  ** Return new Sni with given tail.
+  ** Return new Sni with given tail.  Each segment is escaped.
   Sni setTail(Str[] tail)
   {
-    rebuild(tail, params)
+    tail.each |x| { checkName(x) }
+    return rebuild(tail, params)
   }
 
-  ** Return new Sni with given params.
+  ** Return new Sni with given params, escaped as in `params`.  Use
+  ** `set` for a value that is text.
   Sni setParams([Str:Str]? params)
   {
     rebuild(tail, params ?: emptyParams)
   }
 
-  ** Return new Sni with given fragment, or remove if null.
+  ** Return new Sni with given fragment, or remove if null or empty.  The
+  ** fragment is escaped.
   Sni setFrag(Str? frag)
   {
+    if (frag == "") frag = null
     if (this.frag == frag) return this
     return rebuild(tail, params, isDir, frag)
   }
@@ -667,14 +703,14 @@ const class Sni
   Bool equalsIgnoreFrag(Sni that)
   {
     if (frag == null && that.frag == null) return str == that.str
-    a := this.str; b := that.str
-    ai := a.size; bi := b.size
-    if (frag != null) ai = ai - frag.size - 1
-    if (that.frag != null) bi = bi - that.frag.size - 1
-    if (ai != bi) return false
-    for (i := 0; i < ai; ++i) if (a[i] != b[i]) return false
+    a := noFragSize
+    if (a != that.noFragSize) return false
+    for (i := 0; i < a; ++i) if (str[i] != that.str[i]) return false
     return true
   }
+
+  ** Size of the string up to the fragment
+  private Int noFragSize() { frag == null ? str.size : str.size - escapeFrag(frag).size - 1 }
 
 }
 
