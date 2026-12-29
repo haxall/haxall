@@ -135,12 +135,14 @@ internal class BuildCmd : SrcLibCmd
 
   override Int process(XetoEnv env, LibVersion[] vers)
   {
+    // index pods compiled in this VM so their bindings are found
+    typeof.pod->reloadList(LogLevel.silent)
 
     t1 := Duration.now
-    ((MEnv)env).build(vers)
+    ns := ((MEnv)env).build(vers)
     t2 := Duration.now
     //CompilePerf.report(t2-t1)
-    return 0
+    return ns.versions.any |v| { ns.libStatus(v.name).isErr } ? 1 : 0
   }
 }
 

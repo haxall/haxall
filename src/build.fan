@@ -47,8 +47,13 @@ class Build : BuildGroup
   {
     // build xeto and haxall repo xetolibs
     xetoDir := Env.cur.path.find |d| { d.name == "xeto" } ?: throw Err("Xeto repo not in path")
-    Type.find("xeto::Main").make->main(["build", "-allIn", xetoDir.osPath])
-    Type.find("xeto::Main").make->main(["build", "-all"])
+    xetoBuild(["-allIn", xetoDir.osPath])
+    xetoBuild(["-all"])
+  }
+
+  private Void xetoBuild(Str[] args)
+  {
+    if (Type.find("xeto::Main").make->main(["build"].addAll(args)) != 0) throw fatal("Xeto build failed")
   }
 
 //////////////////////////////////////////////////////////////////////////
