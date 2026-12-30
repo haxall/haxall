@@ -147,7 +147,8 @@ const final class ConnPoint : HxConnPoint
 // Current Value State
 //////////////////////////////////////////////////////////////////////////
 
-  ** Update current value and status
+  ** Update current value and status.  Call on the conn actor
+  ** to keep updates ordered with conn status changes.
   Void updateCurOk(Obj? val)
   {
     s := ConnPointCurState.updateOk(this, val)
@@ -155,7 +156,8 @@ const final class ConnPoint : HxConnPoint
     updateCurTags(s)
   }
 
-  ** Put point into down/fault/remoteErr with given error.
+  ** Put point into down/fault/remoteErr with given error.  Call on
+  ** the conn actor to keep updates ordered with conn status changes.
   Void updateCurErr(Err err)
   {
     s := ConnPointCurState.updateErr(this, err)

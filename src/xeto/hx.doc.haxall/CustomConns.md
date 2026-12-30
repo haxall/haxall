@@ -250,7 +250,9 @@ should call [updateCurOk](fan.hxConn::ConnPoint.updateCurOk) with the Haystack
 representation of the current value.  If an error is detected such as
 a bad address, then call [updateCurErr](fan.hxConn::ConnPoint.updateCurErr).
 These methods manage the `curVal`, `curStatus`, and `curErr`
-tags for you automatically.
+tags for you automatically.  Call them on the conn actor to keep
+updates ordered with conn status changes.  If a subscription event
+arrives on another thread, then send it to the conn actor first.
 
 As a general principle, if there is an exception reading a point then
 call `updateCurErr` with the exception.  The following exceptions type
