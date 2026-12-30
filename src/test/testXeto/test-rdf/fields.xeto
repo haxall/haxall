@@ -1,0 +1,16 @@
+Sample: Dict { age: Int?, enabled: Bool?, friend: Ref?, extra: Obj? }
+
+Person: Dict { *height: Number <maxVal:300> }
+Child: Person {}
+Adult: Person { height: Number <minVal:120> }
++Entity { *serial: Str }
+
+Flags: Dict { marks: List<of:Marker> }
+Email: Dict {}
+Phone: Dict {}
+Contact: Email | Phone { label: Str }
+
+Mode: Choice
+AutoMode: Mode { autoMode }
+ManualMode: Mode { manualMode }
+Machine: Dict { mode: Mode }

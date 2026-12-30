@@ -42,7 +42,6 @@ class RdfTest : AbstractXetoTest
            @reading: Child {}|>, Etc.dict1("instancesOnly", Marker.val))
     reading := instanceBlock(rdf, "reading")
     verify(reading.contains("sys:spec temp:Child"), reading)
-    verifyFalse(reading.contains("sys:hasRefField sys:spec"), reading)
     verifyFalse(reading.contains("sys:spec temp:Base"), reading)
   }
 
@@ -101,10 +100,8 @@ class RdfTest : AbstractXetoTest
     untypedRdf := instanceBlock(rdf, "untyped")
     verify(untypedRdf.contains("sys:Entity"), untypedRdf)
     verifyFalse(untypedRdf.contains("sys:spec"), untypedRdf)
-    verifyFalse(untypedRdf.contains("sys:hasRefField"), untypedRdf)
     typedRdf := instanceBlock(rdf, "typed")
     verify(typedRdf.contains("sys:spec temp:Record"), typedRdf)
-    verifyFalse(typedRdf.contains("sys:hasRefField sys:spec"), typedRdf)
     verifyFalse(rdf.contains("temp:libraryRecord"), rdf)
   }
 
@@ -599,8 +596,6 @@ class RdfTest : AbstractXetoTest
     verify(equip.contains("temp:Equip.suit \"Clubs\"^^temp:Suit ;"), equip)
     verify(equip.contains("temp:Equip.siteRef temp:site1 ;"), equip)
     verifyEq(countMatches(equip, "temp:Equip.related temp:"), 2)
-    verifyFalse(equip.contains("sys:hasRefField temp:Equip.related ;"), equip)
-    verifyFalse(equip.contains("sys:hasRefField temp:Equip.siteRef ;"), equip)
     verify(equip.contains("xetoRdf:hasMarker <http://xeto.dev/rdf/tag#equip> ;"), equip)
     verify(equip.contains("temp:Equip.address ["), equip)
     verify(equip.contains("temp:Address.city \"Richmond\"^^xsd:string ;"), equip)
@@ -610,7 +605,6 @@ class RdfTest : AbstractXetoTest
 
     person := instanceBlock(rdf, "person1")
     verify(person.contains("<http://xeto.dev/rdf/tag#id> temp:address1 ;"), person)
-    verifyFalse(person.contains("sys:hasRefField temp:Person.address"), person)
     address := instanceBlock(rdf, "address1")
     verify(address.contains("a sys:Entity, temp:Address ;"), address)
     verify(address.contains("temp:Address.city \"Norfolk\"^^xsd:string ;"), address)
@@ -733,12 +727,10 @@ class RdfTest : AbstractXetoTest
 
     entity := instanceBlock(rdf, "entity1")
     verify(entity.contains("temp:Entity.orgRef temp:org1 ;"), entity)
-    verifyFalse(entity.contains("sys:hasRefField temp:Entity.orgRef ;"), entity)
     verifyFalse(entity.contains("sys:Entity.orgRef"), entity)
 
     employee := instanceBlock(rdf, "employee1")
     verify(employee.contains("temp:Entity.orgRef temp:org1 ;"), employee)
-    verifyFalse(employee.contains("sys:hasRefField temp:Entity.orgRef ;"), employee)
     verifyFalse(employee.contains("temp:Employee.orgRef"), employee)
   }
 

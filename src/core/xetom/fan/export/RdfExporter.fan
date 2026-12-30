@@ -256,8 +256,9 @@ class RdfExporter : Exporter
       if (s.type.isMarker) markers.add(s)
       else props.add(s)
     }
-    hasShape := !x.isEnum &&
-                ((x.isCompound && x.isOr) || !props.isEmpty || markers.any |s| { !s.isMaybe })
+    globals := x.globalsOwn.list.findAll |s| { !s.isQuery }
+    hasFields := !props.isEmpty || !globals.isEmpty || markers.any |s| { !s.isMaybe }
+    hasShape := !x.isEnum && ((x.isCompound && x.isOr) || hasFields)
 
     qname(x.qname).nl
 
@@ -304,10 +305,11 @@ class RdfExporter : Exporter
     {
       w("  sh:targetClass ").qname(x.qname).w(" ;").nl
       if (x.isCompound && x.isOr) w("  sh:nodeKind sh:BlankNodeOrIRI ;").nl
-      if (!props.isEmpty || markers.any |s| { !s.isMaybe })
+      if (hasFields)
       {
         lookupFieldShape(x)
         fieldConstraints(x, props, markers)
+        globals.each |slot| { globalConstraint(x, slot) }
       }
     }
 
@@ -459,11 +461,11 @@ class RdfExporter : Exporter
     w("  sh:targetClass ").qname(target.qname).w(" ;").nl
     lookupFieldShape(target)
     fieldConstraints(target, props, markers)
-    globals.each |slot| { mixinGlobalConstraint(target, slot) }
+    globals.each |slot| { globalConstraint(target, slot) }
     endFieldShape
   }
 
-  private Void mixinGlobalConstraint(Spec target, Spec slot)
+  private Void globalConstraint(Spec target, Spec slot)
   {
     tag := tagIri(slot.name)
     noMarker := absentMarker(tag)
@@ -554,7 +556,9 @@ class RdfExporter : Exporter
                  !isQuantityValue && type.qname != "sys::Unit" &&
                  type.qname != "sys::UnitQuantity"
     datatype := isLiteral ? scalarDatatype(type) : null
-    if (datatype == "xsd:string" && slot.isMaybe && !slot.isGlobal)
+    // A Marker is stored outside the value path, where minCount cannot see it.
+    if (slot.isMaybe && !slot.isGlobal && !slot.isQuery &&
+        !type.isChoice && !type.isMarker && type.qname != "sys::Obj")
       w("  ").w(absentMarker(tagIri(slot.name))).w(" ;").nl
     if (slot.isQuery)
     {
@@ -1599,7 +1603,7 @@ class RdfExporter : Exporter
     listContract := type.isList && isMember ? slot : type
     if (type.qname == "sys::Obj") type = instanceValueSpec(val) ?: type
     property := isMember && val != Marker.val ? fieldPath(slot) : "<" + tagIri(name) + ">"
-    if (type.isList) instanceList(property, listContract, val, indent)
+    if (type.isList && val != Marker.val) instanceList(property, listContract, val, indent)
     else instanceMember(property, type, val, indent)
   }
 
