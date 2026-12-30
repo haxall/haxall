@@ -67,6 +67,26 @@ class RdfTest : AbstractXetoTest
     }
   }
 
+  Void testTemporaryMixinGlobalChoice()
+  {
+    ns := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|Mode: Choice
+           AutoMode: Mode { autoMode }
+           +Entity { *mode: Mode }|>)
+    tags := Str:Obj["id":Ref("sample"), "spec":Ref("sys::Entity"), "autoMode":Marker.val]
+    buf := Buf()
+    opts := Etc.dict1("baseUri", `urn:project:`)
+    RdfExporter(ns, buf.out, opts).start.runtimeInstances(lib, [Etc.makeDict(tags)]).end
+    rdf := buf.flip.readAllStr
+    verify(rdf.contains("${lib.name}:Entity.mode ${lib.name}:AutoMode"), rdf)
+    tags["mode"] = Ref("target")
+    verifyErrMsg(ArgErr#, "record @sample stores a value under Choice slot ${lib.name}::Entity.mode")
+    {
+      RdfExporter(ns, Buf().out, opts).start.runtimeInstances(lib, [Etc.makeDict(tags)])
+    }
+  }
+
   Void testRuntimeExportUsesOnlySuppliedRecords()
   {
     ns := createNamespace(["sys"])
@@ -130,7 +150,7 @@ class RdfTest : AbstractXetoTest
     verifyEq(countMatches(rdf, "temp:Person.dis\n  a rdf:Property ;"), 1)
   }
 
-  Void testAbstractSpecRejectsDirectType()
+  Void testAbstractSpecValidatesFieldsWithoutRejectingDirectType()
   {
     rdf := export(
       Str<|AbstractThing : Dict <abstract> {
@@ -141,8 +161,9 @@ class RdfTest : AbstractXetoTest
 
     abstractRdf := rdf[rdf.index("temp:AbstractThing\n")..<rdf.index("temp:ConcreteThing\n")]
     verify(abstractRdf.contains("a sh:NodeShape ;"), abstractRdf)
-    verify(abstractRdf.contains("sh:path rdf:type ;"), abstractRdf)
-    verify(abstractRdf.contains("sh:hasValue temp:AbstractThing"), abstractRdf)
+    verify(abstractRdf.contains("sh:path temp:AbstractThing.dis"), abstractRdf)
+    verify(abstractRdf.contains("sh:minCount 1"), abstractRdf)
+    verifyFalse(abstractRdf.contains("sh:hasValue temp:AbstractThing"), abstractRdf)
 
     concrete := rdf[rdf.index("temp:ConcreteThing\n")..-1]
     verifyFalse(concrete.contains("sh:hasValue temp:ConcreteThing"), concrete)
@@ -429,7 +450,7 @@ class RdfTest : AbstractXetoTest
              Envelope : Dict { failure: Failure? }|>)
     verify(rdf.contains("temp:Failure\n  a sys:Class ;"), rdf)
     verify(rdf.contains("rdfs:subClassOf sys:Err ;"), rdf)
-    verify(propertyShape(rdf, "Envelope.failure").contains("sh:node temp:Failure ;"), rdf)
+    verify(propertyShape(rdf, "Envelope.failure").contains("sh:node temp:Failure-fields ;"), rdf)
 
     ["None", "NA", "Duration", "Version", "Buf", "Span", "Filter", "BuildVar", "LibDependVersions", "LibFilePattern"].each |type|
     {
@@ -520,7 +541,7 @@ class RdfTest : AbstractXetoTest
     verifyFalse(related.contains("sh:maxCount"), related)
 
     address := propertyShape(rdf, "Equip.address")
-    verify(address.contains("sh:node temp:Address ;"), address)
+    verify(address.contains("sh:node temp:Address-fields ;"), address)
     verify(address.contains("sh:minCount 1 ;"), address)
     verify(address.contains("sh:maxCount 1 ;"), address)
   }
@@ -610,7 +631,7 @@ class RdfTest : AbstractXetoTest
                baseUri: Uri "https://example.com/base/"
              }|>, Etc.makeDict(["instancesOnly":Marker.val]))
 
-    verify(rdf.contains("temp:Site.baseUri \"https://example.com/base/\"^^xsd:anyURI ;"), rdf)
+    verify(rdf.contains("temp:Base.baseUri \"https://example.com/base/\"^^xsd:anyURI ;"), rdf)
     verifyFalse(rdf.contains("unused"), rdf)
   }
 
@@ -684,6 +705,21 @@ class RdfTest : AbstractXetoTest
     }
   }
 
+  Void testTemporaryMixinRefinesRequiredSlot()
+  {
+    rdf := export(Str<|+Err { dis <minSize:2, maybe> }
+                       LocalErr: Err {}
+                       ShortErr: Err { dis: Str <minSize:1> }|>)
+    ["sys:Err", "temp:LocalErr", "temp:ShortErr"].each |type|
+    {
+      fields := resourceBlock(rdf, "${type}-fields a sh:NodeShape ;")
+      short := type == "temp:ShortErr"
+      verify(fields.contains(short ? "sh:path temp:ShortErr.dis ;" : "sh:path sys:Err.dis ;"), fields)
+      verify(fields.contains("sh:minCount 1 ;"), fields)
+      verify(fields.contains(short ? "sh:minLength 1 ;" : "sh:minLength 2 ;"), fields)
+    }
+  }
+
   Void testMixinInstancePropertyOwnership()
   {
     rdf := export(
@@ -697,10 +733,12 @@ class RdfTest : AbstractXetoTest
 
     entity := instanceBlock(rdf, "entity1")
     verify(entity.contains("temp:Entity.orgRef temp:org1 ;"), entity)
+    verifyFalse(entity.contains("sys:hasRefField temp:Entity.orgRef ;"), entity)
     verifyFalse(entity.contains("sys:Entity.orgRef"), entity)
 
     employee := instanceBlock(rdf, "employee1")
     verify(employee.contains("temp:Entity.orgRef temp:org1 ;"), employee)
+    verifyFalse(employee.contains("sys:hasRefField temp:Entity.orgRef ;"), employee)
     verifyFalse(employee.contains("temp:Employee.orgRef"), employee)
   }
 
@@ -910,7 +948,7 @@ class RdfTest : AbstractXetoTest
     verify(rdf.contains("sh:minCount 2 ;"), rdf)
 
     addresses := propertyShape(rdf, "Batch.addresses")
-    verify(addresses.contains("sh:class temp:Address ;"), addresses)
+    verify(addresses.contains("sh:node temp:Address-fields ;"), addresses)
 
     batch := instanceBlock(rdf, "batch1")
     alpha := batch.index("\"alpha\"^^xsd:string")
