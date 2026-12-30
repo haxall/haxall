@@ -79,6 +79,31 @@ class UtilTest : HxTest
 // Settings
 //////////////////////////////////////////////////////////////////////////
 
+  Void testSettingsClamp()
+  {
+    verifyClamp("int", n(0),         1)
+    verifyClamp("int", n(1),         1)
+    verifyClamp("int", n(77),        77)
+    verifyClamp("int", n(500),       500)
+    verifyClamp("int", n(501),       500)
+    verifyClamp("dur", n(5, "ms"),   1sec)
+    verifyClamp("dur", n(5, "min"),  5min)
+    verifyClamp("dur", n(2, "day"),  1hr)
+    verifyClamp("num", n(-3),        n(0))
+    verifyClamp("num", n(3, "kW"),   n(3, "kW"))
+    verifyClamp("num", n(30, "kW"),  n(9, "kW"))
+    verifyClamp("kw",  n(1, "kW"),   n(2, "kW"))
+    verifyClamp("kw",  n(1, "°C"),   n(1, "°C"))
+    verifyClamp("kw",  n(1),         n(1))
+  }
+
+  private Void verifyClamp(Str name, Obj val, Obj expect)
+  {
+    x := TestClampSettings(Etc.dict1(name, val))
+    verifyEq(Settings.getField(x, name), expect)
+    verifyEq(x[name], val)
+  }
+
   Void testSettings()
   {
     x := TestSettings(Etc.dict0)
@@ -128,6 +153,16 @@ class UtilTest : HxTest
 }
 
 @Js
+internal const class TestClampSettings : Settings
+{
+  static new wrap(Dict d) { create(TestClampSettings#, d) |e| { throw Err(e) } }
+  new make(Dict d, |This| f) : super(d) { f(this) }
+  @Setting { meta = "minVal: 1\nmaxVal: 500" } const Int int := 50
+  @Setting { meta = "minVal: 1sec\nmaxVal: 1hr" } const Duration dur := 1min
+  @Setting { meta = "minVal: 0\nmaxVal: 9" } const Number num := Number(5)
+  @Setting { meta = "minVal: 2kW" } const Number kw := Number(5)
+}
+
 internal const class TestSettings : Settings
 {
   static new wrap(Dict d, |Str|? onErr := null) { create(TestSettings#, d, onErr) }

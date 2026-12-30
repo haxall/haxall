@@ -50,14 +50,16 @@ using haystack
 const class Settings : Dict
 {
   ** Factory to create for given type and dict to wrap.  Invalid
-  ** tag values are logged to the given callback if provided.
+  ** tag values are logged to the given callback if provided.  Fields
+  ** are clamped to the minVal and maxVal of their facet.
   static Settings create(Type type, Dict meta, |Str|? onErr := null)
   {
     sets := Field:Obj?[:]
     type.fields.each |field|
     {
       // skip if not annotated with facet
-      if (!field.hasFacet(Setting#)) return
+      facet := field.facet(Setting#, false)
+      if (facet == null) return
 
       // check if configured in wrapped dict
       val := meta[field.name]
@@ -81,11 +83,35 @@ const class Settings : Dict
       // attempt to map from tag type to field type
       typeOk := val.typeof.fits(field.type.toNonNullable)
       if (typeOk)
-        sets[field] = val
+        sets[field] = clamp(facet, val)
       else if (onErr != null)
         onErr("Invalid val $field.qname.toCode: $field.type != $val.typeof")
     }
     return type.make([meta, Field.makeSetFunc(sets)])
+  }
+
+  ** Clamp value to the minVal and maxVal of the field's facet
+  private static Obj clamp(Setting facet, Obj val)
+  {
+    facet.decode |n, v|
+    {
+      if (n != "minVal" && n != "maxVal") return
+      limit := toLimit(v as Number, val)
+      if (limit == null) return
+      if (n == "minVal" ? val < limit : val > limit) val = limit
+    }
+    return val
+  }
+
+  ** Convert limit to the type of the value, or null if they don't compare
+  private static Obj? toLimit(Number? limit, Obj val)
+  {
+    if (limit == null) return null
+    if (val is Int) return limit.toInt
+    if (val is Duration) return limit.toDuration(false)
+    num := val as Number
+    if (num == null || (limit.unit != null && limit.unit != num.unit)) return null
+    return Number(limit.toFloat, num.unit)
   }
 
   ** Sub constructor.

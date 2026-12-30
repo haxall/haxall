@@ -502,6 +502,45 @@ class ValidateTest : AbstractXetoTest
     verifyEngine(ns, lib, "A", ["num":n(5)], ["sys::maxValUnit", "sys::minValUnit"])
   }
 
+  ** Int, Float, and Duration limits, with values at both fidelities
+  Void testEngineRange()
+  {
+    ns  := createNamespace(["sys"])
+    lib := ns.compileTempLib(
+      Str<|A: Dict {
+             i: Int?      <minVal:1, maxVal:9>
+             f: Float?    <minVal:1, maxVal:9>
+             d: Duration? <minVal:1sec, maxVal:1hr>
+             n: Number?   <minVal:1, maxVal:9>
+           }|>)
+
+    under := ["sys::underMinVal"]
+    over  := ["sys::overMaxVal"]
+
+    verifyRange(ns, lib, "i", 0,     n(0),         under)
+    verifyRange(ns, lib, "i", 1,     n(1),         [,])
+    verifyRange(ns, lib, "i", 9,     n(9),         [,])
+    verifyRange(ns, lib, "i", 10,    n(10),        over)
+    verifyRange(ns, lib, "f", 0.5f,  n(0.5f),      under)
+    verifyRange(ns, lib, "f", 1.5f,  n(1.5f),      [,])
+    verifyRange(ns, lib, "f", 9.5f,  n(9.5f),      over)
+    verifyRange(ns, lib, "d", 10ms,  n(10, "ms"),  under)
+    verifyRange(ns, lib, "d", 10min, n(10, "min"), [,])
+    verifyRange(ns, lib, "d", 1day,  n(1, "day"),  over)
+    verifyRange(ns, lib, "n", n(0),  n(0),         under)
+    verifyRange(ns, lib, "n", n(5),  n(5),         [,])
+    verifyRange(ns, lib, "n", n(10), n(10),        over)
+
+    // a unit that does not compare is left to the quantity rule
+    verifyEngine(ns, lib, "A", ["d":n(5, "kW")], ["sys::wrongQuantity"], Etc.dict1("haystack", m))
+  }
+
+  private Void verifyRange(Namespace ns, Lib lib, Str name, Obj full, Obj hay, Str[] expect)
+  {
+    verifyEngine(ns, lib, "A", [name:full], expect)
+    verifyEngine(ns, lib, "A", [name:hay],  expect, Etc.dict1("haystack", m))
+  }
+
   Void testEngineSugarFits()
   {
     ns := nsTest

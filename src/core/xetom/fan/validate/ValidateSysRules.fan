@@ -55,27 +55,42 @@ using haystack
 ** Number Constraints
 **************************************************************************
 
-@Js internal const class ValidateOverMaxVal : ValidateRule
+@Js internal abstract const class ValidateRangeRule : ValidateRule
+{
+  new make(ValidateRuleInit init) : super(init) {}
+
+  ** Compare current value to a limit, or null if they don't compare.
+  ** Both may be a Number or the Int, Float, or Duration of the spec
+  Int? compareTo(ValidateState s, Str limitName)
+  {
+    limit := s.spec.meta[limitName]
+    if (limit is Duration) return toDuration(s.val)?.compare(limit)
+    limitNum := toNumber(limit)
+    return limitNum == null ? null : toNumber(s.val)?.compare(limitNum)
+  }
+
+  private static Number? toNumber(Obj? x) { x is Num ? Number.makeNum(x) : x as Number }
+
+  private static Duration? toDuration(Obj? x) { x as Duration ?: (x as Number)?.toDuration(false) }
+}
+
+@Js internal const class ValidateOverMaxVal : ValidateRangeRule
 {
   new make(ValidateRuleInit init) : super(init) {}
   override Void onCheck(ValidateState s)
   {
-    if (s.num == null) return
-    max := s.spec.meta["maxVal"] as Number
-    if (max == null) return
-    if (s.num > max) s.emit
+    c := compareTo(s, "maxVal")
+    if (c != null && c > 0) s.emit
   }
 }
 
-@Js internal const class ValidateUnderMinVal : ValidateRule
+@Js internal const class ValidateUnderMinVal : ValidateRangeRule
 {
   new make(ValidateRuleInit init) : super(init) {}
   override Void onCheck(ValidateState s)
   {
-    if (s.num == null) return
-    min := s.spec.meta["minVal"] as Number
-    if (min == null) return
-    if (s.num < min) s.emit
+    c := compareTo(s, "minVal")
+    if (c != null && c < 0) s.emit
   }
 }
 
