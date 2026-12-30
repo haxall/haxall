@@ -59,12 +59,7 @@ const final class MChoice : SpecChoice
 
   override Spec? selection(Dict instance, Bool checked := true)
   {
-    // if checked then find all selections and validate;
-    // otherwise we can optimize to just find first match
-    if (checked)
-      return selections(instance, checked).first
-    else
-      return doFindSelection(choiceSubtypes, instance) as Spec
+    selections(instance, checked).first
   }
 
   ** Cache the choice subtype computation because its really expensive
@@ -106,16 +101,6 @@ const final class MChoice : SpecChoice
   {
     subtypes := findChoiceSubtypes(ns, spec)
     return doFindSelections(subtypes, instance, acc)
-  }
-
-  ** Find first match selection. This is an optimization used used for
-  ** an unchecked selection that lets us avoid a bunch of extra computation
-  static Spec? doFindSelection(Spec[] subtypes, Dict instance)
-  {
-    subtypes.find |x|
-    {
-      hasChoiceMarkers(instance, x)
-    }
   }
 
   ** Find all the choice selections for instance

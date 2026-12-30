@@ -71,6 +71,11 @@ class ChoiceTest : AbstractXetoTest
      expect   := Spec[redd]
      all.each |spec| { verifySelections(ns, spec, instance, expect) }
 
+     // select - one match where supertype sorts first
+     instance = ["blue":m, "light":m]
+     expect   = Spec[bluel]
+     all.each |spec| { verifySelections(ns, spec, instance, expect) }
+
      // select - one match with non-choice marker
      all      = [color, slotA, slotB, slotC, slotD, slotE]
      instance = ["red":m, "plusDict":m]
@@ -130,6 +135,7 @@ class ChoiceTest : AbstractXetoTest
     {
       verifySame(actual[0], expect[0])
       verifySame(c.selection(instance), expect[0])
+      verifySame(c.selection(instance, false), expect[0])
       verifyValidate(ns, spec, instance, [,])
     }
 
