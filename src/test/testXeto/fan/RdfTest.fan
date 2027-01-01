@@ -362,7 +362,7 @@ class RdfTest : AbstractXetoTest
     secondName := equip.index("\"second\"^^xsd:string")
     verify(firstName != null && secondName != null && firstName < secondName, equip)
     verify(first.contains("rdfs:comment \"Line one\\nLine \\\"two\\\" \\\\ dollar \$\"@en"), first)
-    verify(first.contains("sh:zeroOrMorePath temp:Equip.related"), first)
+    verifyFalse(first.contains("sh:zeroOrMorePath temp:Equip.related"), first)
     verify(first.contains("rdfs:subPropertyOf temp:Asset.height ;"), first)
     verify(first.contains("temp:Equip.tracked\n  a sys:Marker ;\n  rdfs:subPropertyOf temp:Asset.tracked ;"), first)
     verify(first.contains("rdfs:subClassOf temp:Named, temp:Located ;"), first)
@@ -463,18 +463,6 @@ class RdfTest : AbstractXetoTest
 
   Void testClosureDiagnosticsFailClosed()
   {
-    try
-    {
-      export(Str<|Point : Dict
-                   Equip : Dict { points: Query { point: Point } }|>)
-      fail("Expected required query body member to fail closed")
-    }
-    catch (UnsupportedErr err)
-    {
-      verify(err.msg.contains("RDF query body mapping not supported for required member"), err.msg)
-      verify(err.msg.endsWith("::Equip.points.point"), err.msg)
-    }
-
     try
     {
       export(Str<|Node : Dict { parent: Ref<of:This> }|>)
@@ -953,7 +941,7 @@ class RdfTest : AbstractXetoTest
     verify(richmond != null && norfolk != null && richmond < norfolk, batch)
   }
 
-  Void testQueryPropertyPaths()
+  Void testQueryVocabulary()
   {
     rdf := export(
       Str<|Equip : Dict {
@@ -969,20 +957,10 @@ class RdfTest : AbstractXetoTest
              @equip1: Equip {}
              @point1: Point { equipRef: @equip1 }|>)
 
-    points := propertyShape(rdf, "[ sh:oneOrMorePath [ sh:inversePath temp:Point.equipRef ] ]")
-    verify(points.contains("sh:class temp:Point ;"), points)
-    verifyFalse(points.contains("sh:minCount"), points)
-    verifyFalse(points.contains("sh:maxCount"), points)
-
-    equips := propertyShape(rdf, "[ sh:oneOrMorePath temp:Point.equipRef ]")
-    verify(equips.contains("sh:class temp:Equip ;"), equips)
-    verifyFalse(equips.contains("sh:minCount"), equips)
-    verifyFalse(equips.contains("sh:maxCount"), equips)
-
-    plain := propertyShape(rdf, "Equip.plain")
-    verify(plain.contains("sh:class temp:Point ;"), plain)
-    verifyFalse(plain.contains("sh:minCount"), plain)
-    verifyFalse(plain.contains("sh:maxCount"), plain)
+    verifyFalse(rdf.contains("sh:oneOrMorePath"), rdf)
+    verifyFalse(rdf.contains("sh:inversePath"), rdf)
+    verifyFalse(rdf.contains("sh:path temp:Equip.plain"), rdf)
+    verify(propertyShape(rdf, "Point.equipRef").contains("sh:minCount 1"))
 
     point := instanceBlock(rdf, "point1")
     verify(point.contains("temp:Point.equipRef temp:equip1 ;"), point)
@@ -992,6 +970,12 @@ class RdfTest : AbstractXetoTest
 
   Void testQueryPathValidation()
   {
+    body := export(Str<|Point : Dict
+                        Holder : Dict { values: Query { point: Point? } }|>)
+    verify(body.contains("temp:Holder.values\n  a rdf:Property"), body)
+    verifyFalse(body.contains("sh:targetClass temp:Holder"), body)
+    verify(body.contains("temp:Holder.values.point a rdfs:Class ; rdfs:subClassOf temp:Point"), body)
+
     verifyUnsupportedFragments(
       Str<|Point : Dict
            Holder : Dict {
@@ -1029,8 +1013,7 @@ class RdfTest : AbstractXetoTest
                points: Query<of:Point, inverse:"Point.equipRef">
              }
              Point : Dict { equipRef: Ref<of:Equip, maybe> }|>)
-    direct := propertyShape(rdf, "[ sh:inversePath temp:Point.equipRef ]")
-    verify(direct.contains("sh:class temp:Point ;"), direct)
+    verifyFalse(rdf.contains("sh:inversePath"), rdf)
   }
 
   Void testUnsupportedListItemTypesFailClosed()
@@ -1125,10 +1108,9 @@ class RdfTest : AbstractXetoTest
 
   private Str propertyShape(Str rdf, Str property)
   {
-    path := property.startsWith("[")
-      ? "sh:path ${property} ;"
-      : "sh:path temp:${property} ;"
-    start := rdf.index(path)
+    path := "temp:$property"
+    rdf = resourceBlock(rdf, "temp:" + property.split('.').first + "-fields a sh:NodeShape ;")
+    start := rdf.index("sh:path $path ;")
     if (start == null) throw Err("Missing property shape for ${property}")
     close := "  ] ;"
     end := rdf.index(close, start)

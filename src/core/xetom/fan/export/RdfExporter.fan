@@ -88,6 +88,7 @@ class RdfExporter : Exporter
     }
 
     types.each |x| { if (!XetoUtil.isAutoName(x.name)) cls(effectiveType(x)) }
+    queryMemberClasses(lib)
 
     // A mixin contributes to its target's effective shape; it is not an RDF
     // class of its own. Emit each affected target once with all namespace
@@ -143,17 +144,49 @@ class RdfExporter : Exporter
     if (spec.isType)
     {
       cls(spec)
+      queryMemberClasses(spec.lib)
       return this
     }
     if (spec.isGlobal) return global(spec)
     throw UnsupportedErr("RDF export target is neither a type nor a global: ${spec.qname}")
   }
 
+  ** Member ancestry is vocabulary, not execution of Query-body constraints.
+  private Void queryMemberClasses(Lib lib)
+  {
+    libraries := ns.libs.dup
+    if (!libraries.contains(lib)) libraries.add(lib)
+    recordSpecs(libraries)
+      .findAll |s| { s.parent?.isQuery == true }
+      .sort |a, b| { a.qname <=> b.qname }
+      .each |member|
+      {
+        qname(member.qname).w(" a rdfs:Class ; rdfs:subClassOf ")
+          .qname(member.base.qname).w(" .").nl
+        if (member.lib == lib)
+          member.slotsOwn.each |field| { if (usesSlotProperty(field)) slot(field) }
+      }
+  }
+
+  ** Include named Query members when computing record type relationships.
   private static Spec[] recordSpecs(Lib[] libraries)
   {
-    specs := Spec[,]
-    libraries.each |lib| { specs.addAll(lib.types.list) }
-    return specs
+    definitions := Str:Spec[:]
+    libraries.each |library|
+    {
+      library.types.each |type| { definitions[type.qname] = type }
+      // Contributions are not record types, but their Query members are valid
+      // declared record types and must participate in reference fitting.
+      library.types.list.dup.addAll(library.mixins.list).each |Spec type|
+      {
+        type.slots.each |slot|
+        {
+          if (!slot.isQuery) return
+          slot.slots.each |member| { definitions[member.qname] = member }
+        }
+      }
+    }
+    return definitions.vals
   }
 
   private Str nodeShapeRef(Str name)
@@ -254,9 +287,9 @@ class RdfExporter : Exporter
     x.slots.each |s|
     {
       if (s.type.isMarker) markers.add(s)
-      else props.add(s)
+      else if (hasFieldConstraint(s)) props.add(s)
     }
-    globals := x.globalsOwn.list.findAll |s| { !s.isQuery }
+    globals := x.globalsOwn.list.findAll |s| { hasFieldConstraint(s) }
     hasFields := !props.isEmpty || !globals.isEmpty || markers.any |s| { !s.isMaybe }
     hasShape := !x.isEnum && ((x.isCompound && x.isOr) || hasFields)
 
@@ -363,7 +396,8 @@ class RdfExporter : Exporter
       scoped := slot is XSlotSpec
       if (scoped)
       {
-        // Only the added mixin metadata is type-specific.
+        // Named Query members inherit the original field without a type shape
+        // of their own. Only the added mixin metadata is type-specific.
         propShape(owner, ((XSlotSpec)slot).m)
         w("  sh:or ( [ sh:nodeKind sh:IRI ; sh:property [ sh:path sys:spec ; sh:minCount 1 ; sh:not [ sh:in ( ").qname(owner.qname).w(" ) ] ] ] [ ").nl
       }
@@ -397,12 +431,12 @@ class RdfExporter : Exporter
     effective := effectiveType(target)
     contributions.each |contribution|
     {
-      globals.addAll(contribution.globalsOwn.list.findAll |s| { !s.isQuery })
+      globals.addAll(contribution.globalsOwn.list.findAll |s| { hasFieldConstraint(s) })
       contribution.slotsOwn.each |field|
       {
         slot := refinesSlot(field) ? effective.slot(field.name) : field
         if (slot.type.isMarker) markers.add(slot)
-        else props.add(slot)
+        else if (hasFieldConstraint(slot)) props.add(slot)
       }
     }
 
@@ -536,13 +570,6 @@ class RdfExporter : Exporter
       return
     }
 
-    if (slot.isQuery)
-    {
-      required := slot.slotsOwn.list.find |Spec member->Bool| { !member.isMaybe }
-      if (required != null)
-        throw UnsupportedErr("RDF query body mapping not supported for required member ${required.qname}")
-    }
-
     // build constraints
     sh := Str:Obj[:]
     sh.ordered = true
@@ -557,17 +584,9 @@ class RdfExporter : Exporter
                  type.qname != "sys::UnitQuantity"
     datatype := isLiteral ? scalarDatatype(type) : null
     // A Marker is stored outside the value path, where minCount cannot see it.
-    if (slot.isMaybe && !slot.isGlobal && !slot.isQuery &&
-        !type.isChoice && !type.isMarker && type.qname != "sys::Obj")
+    if (slot.isMaybe && !slot.isGlobal && !type.isChoice && !type.isMarker && type.qname != "sys::Obj")
       w("  ").w(absentMarker(tagIri(slot.name))).w(" ;").nl
-    if (slot.isQuery)
-    {
-      of := slot.of(false)
-      if (of != null) sh["class"] = qnameToUri(of.qname)
-      hasMinCount = false
-      hasMaxCount = false
-    }
-    else if (type.qname == "sys::Unit")
+    if (type.qname == "sys::Unit")
     {
       sh["class"] = "qudt:Unit"
     }
@@ -629,10 +648,7 @@ class RdfExporter : Exporter
     if (hasMaxCount) sh["maxCount"] = "1"
 
     w("  sh:property [").nl
-    w("    sh:path ")
-    if (slot.isQuery) queryPath(slot)
-    else w(path)
-    w(" ;").nl
+    w("    sh:path ").w(path).w(" ;").nl
     sh.each |v, n| { w("    sh:").w(n).w(" ").w(v).w(" ;").nl }
     if ((type.isRef || type.isMultiRef) && slot.name != "spec" && sh["class"] != "sys:Entity")
       w("    sh:class sys:Entity ;").nl
@@ -658,11 +674,10 @@ class RdfExporter : Exporter
     w("  ] ;").nl
   }
 
-  ** Write the computed SHACL property path for a query slot. Query metadata
-  ** is resolved in the library that owns the declaration, which matters for
-  ** slots contributed to another library's type by a mixin.
-  private Void queryPath(Spec query)
+  ** Query metadata is checked at export even though the slot has no field constraint.
+  private Bool hasFieldConstraint(Spec query)
   {
+    if (!query.isQuery) return true
     viaVal := query.meta["via"]
     inverseVal := query.meta["inverse"]
     if (viaVal != null && inverseVal != null)
@@ -672,8 +687,7 @@ class RdfExporter : Exporter
     {
       via := viaVal as Str
         ?: throw UnsupportedErr("Invalid via metadata for ${query.qname}: ${viaVal.typeof}")
-      writeViaPath(query, via, false)
-      return
+      validateQueryPath(query, via, true)
     }
 
     if (inverseVal != null)
@@ -691,38 +705,10 @@ class RdfExporter : Exporter
           throw UnsupportedErr("Invalid via metadata for ${inverseQuery.qname}: ${inverseViaVal.typeof}")
         if (inverseVia == null)
           throw UnsupportedErr("Inverse query ${query.qname} must reference a via query: ${inverseQname}")
-        writeViaPath(inverseQuery, inverseVia, true)
+        validateQueryPath(inverseQuery, inverseVia, true)
       }
-      else
-      {
-        w("[ sh:inversePath ").qname(inverseQname).w(" ]")
-      }
-      return
     }
-
-    // A plain query is still computed and has no cardinality, but its RDF
-    // predicate is the ordinary declared slot property.
-    qname(query.qname)
-  }
-
-  private Void writeViaPath(Spec query, Str source, Bool inverse)
-  {
-    validateQueryPath(query, source, true)
-
-    quantifier := ""
-    if (source.endsWith("+") || source.endsWith("*"))
-    {
-      quantifier = source[-1].toChar
-      source = source[0..-2]
-    }
-
-    property := resolveQueryName(query, source)
-    if (!quantifier.isEmpty)
-      w(quantifier == "+" ? "[ sh:oneOrMorePath " : "[ sh:zeroOrMorePath ")
-    if (inverse) w("[ sh:inversePath ")
-    qname(property)
-    if (inverse) w(" ]")
-    if (!quantifier.isEmpty) w(" ]")
+    return false
   }
 
   private Void validateQueryPath(Spec query, Str source, Bool allowQuantifier)
