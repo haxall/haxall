@@ -317,7 +317,7 @@ const class HxLibs : RuntimeLibs
     this.nsRef.val   = ns
     this.mapRef.val  = acc.toImmutable
     this.packRef.val = updatePack(ns, acc)
-    this.companionLibDigestRef.val = "companion-${rt.name}-${Ref.gen.id}"
+    this.companionLibDigestRef.val = Buf.random(32).toBase64Uri
     this.cleanCount.val = epoch
 
     // if this is initialization, then we are done

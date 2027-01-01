@@ -508,9 +508,10 @@ class RuntimeTest : HxTest
       verifyEq(rec["rt"], "instance")
     }
 
-    // check digest
+    // check digest; asset URIs only use the first 16 chars
     newDigest := proj.companion.libDigest
-    if (oldDigest != null) verifyNotEq(newDigest, oldDigest)
+    verifyEq(newDigest.size, 43)
+    if (oldDigest != null) verifyNotEq(newDigest[0..<16], oldDigest[0..<16])
     return newDigest
   }
 
