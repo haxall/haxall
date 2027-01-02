@@ -267,6 +267,7 @@ inputs=Inputs
 insert=Insert
 inspect=Inspect
 inspector=Inspector
+interval=Interval
 io=I/O
 item=Item
 items=Items
