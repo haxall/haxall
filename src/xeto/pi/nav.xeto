@@ -40,9 +40,10 @@ NavItem: Dict <abstract> {
 // the `root` marker in its `under`.
 @nav-root: NavFolder { filter: "under->root" }
 
-// NavLink is a place to go to.  A link placed by `under` has an
-// absolute sni.  A link placed by `on` has a relative sni such as
-// `?view=table`, which is added to the sni of the rec it is under.
+// NavLink is a place to go to.  A link placed by `on` has a relative
+// sni such as `?view=table`, which is added to the sni of the rec it is
+// under.  A link placed by `under` has an absolute sni, or a relative
+// one to be a view of the folder it is in.
 NavLink: NavItem {
 
   // Where the link goes
