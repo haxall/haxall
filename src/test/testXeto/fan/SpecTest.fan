@@ -560,7 +560,7 @@ class SpecTest : AbstractXetoTest
       "equipRef:ContainedByRef?", "his:Marker?", "kind:Kind",
       "pointFunction:PointFunction?", "pointQuantity:Quantity?", "pointSubject:Phenomenon?",
       "siteRef:ContainedByRef?", "spaceRef:ContainedByRef?", "systemRef:MemberOfRef?",
-      "tz:TimeZone?", "writable:Marker?",
+      "tz:TimeZone?", "weatherStationRef:ContainedByRef?", "writable:Marker?",
       "equips:Query"]
     numPtSlots := ptSlots.dup.addAll(["unit:Unit", "maxVal:Number?", "minVal:Number?"])
     ffSlots    := numPtSlots.dup.add("flow:Marker")
